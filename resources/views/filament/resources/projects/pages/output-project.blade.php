@@ -1276,7 +1276,7 @@
                     quoteUrl: config.quoteUrl,
                     scheduleUrl: config.scheduleUrl,
                     includeScheduleDatasheets: Boolean(config.includeScheduleDatasheets),
-                    includeScheduleDesignCover: config.includeScheduleDesignCover !== false,
+                    includeScheduleDesignCover: Boolean(config.includeScheduleDesignCover),
                     prepareUrl: config.prepareUrl,
                     prepareDatasheetsUrl: config.prepareDatasheetsUrl,
                     zipUrl: config.zipUrl,

@@ -49,18 +49,18 @@ class DesignCoverPdfTest extends TestCase
         $this->assertStringNotContainsString('Page 1 of', $text);
     }
 
-    public function test_schedule_option_is_on_by_default_and_queue_preserves_it(): void
+    public function test_schedule_option_is_off_by_default_and_queue_preserves_it(): void
     {
         Queue::fake();
         $admin = User::factory()->admin()->create();
         $project = Project::factory()->for($admin)->create();
         $this->actingAs($admin);
         $component = Livewire::test(OutputProject::class, ['record' => $project->id])
-            ->assertSet('includeScheduleDesignCover', true)
+            ->assertSet('includeScheduleDesignCover', false)
             ->assertSee('Cover Page');
-        $this->assertStringContainsString('include_design_cover=1', $component->instance()->getSchedulePdfUrl());
-        $component->set('includeScheduleDesignCover', false);
         $this->assertStringContainsString('include_design_cover=0', $component->instance()->getSchedulePdfUrl());
+        $component->set('includeScheduleDesignCover', true);
+        $this->assertStringContainsString('include_design_cover=1', $component->instance()->getSchedulePdfUrl());
 
         foreach ([false, true] as $enabled) {
             $this->postJson(route('projects.pdf.schedule.queue', ['project' => $project, 'include_design_cover' => $enabled]))->assertAccepted();

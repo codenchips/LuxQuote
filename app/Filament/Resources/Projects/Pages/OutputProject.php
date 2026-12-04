@@ -105,7 +105,7 @@ class OutputProject extends ViewRecord
 
     public bool $includeQuoteDatasheetLinks = true;
 
-    public bool $includeScheduleDesignCover = true;
+    public bool $includeScheduleDesignCover = false;
 
     public bool $includeScheduleDatasheets = false;
 
