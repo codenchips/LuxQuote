@@ -21,7 +21,7 @@ class SalesforceCustomerDefaultFactory extends Factory
             'salesforce_account_id' => '001'.fake()->unique()->regexify('[A-Za-z0-9]{15}'),
             'cover_1' => 5,
             'cover_2' => 5,
-            'cover_3' => 5,
+            'cover_3' => 0,
             'cover_direction' => 'added',
         ];
     }

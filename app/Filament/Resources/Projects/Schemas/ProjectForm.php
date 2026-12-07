@@ -264,9 +264,10 @@ class ProjectForm
                             $set('cover_1', $hasSalesforceCover ? $data['CEF_Cover__c'] : null);
                             $set('cover_2', $hasSalesforceCover ? '5.00' : null);
                             $set('cover_3', $hasSalesforceCover ? '0.00' : null);
-                            if (filled($data['AccountId'] ?? null)) {
+                            $opportunity = app(SalesforceService::class)->getOpportunityById((string) $get('salesforce_id'));
+                            if (filled($opportunity['AccountId'] ?? null)) {
                                 $set('has_cover', true);
-                                foreach (SalesforceCustomerDefault::coverValues($data['AccountId']) as $field => $value) {
+                                foreach (SalesforceCustomerDefault::coverValues($opportunity['AccountId']) as $field => $value) {
                                     $set($field, $value);
                                 }
                             }
@@ -525,7 +526,7 @@ class ProjectForm
                     ->schema([
                         self::coverInput('cover_1', 'Cover 1'),
                         self::coverInput('cover_2', 'Cover 2'),
-                        self::coverInput('cover_3', 'Cover 3', '0.00'),
+                        self::coverInput('cover_3', 'Cover 3', '0'),
                     ])
                     ->visible(fn (Get $get): bool => (auth()->user()?->can('pricing.view') ?? false) && (bool) $get('has_cover'))
                     ->columnSpanFull(),
@@ -781,16 +782,19 @@ class ProjectForm
         ];
     }
 
-    private static function coverInput(string $field, string $label, string $placeholder = '5.00'): TextInput
+    private static function coverInput(string $field, string $label, string $placeholder = '5'): TextInput
     {
         return TextInput::make($field)
             ->label($label)
             ->placeholder($placeholder)
             ->numeric()
+            ->inputMode('numeric')
+            ->rule('multiple_of:1')
+            ->formatStateUsing(fn (mixed $state): mixed => is_numeric($state) && (float) $state == (int) $state ? (string) (int) $state : $state)
             ->suffix('%')
             ->minValue(0)
             ->maxValue(999.99)
-            ->extraInputAttributes(['step' => '0.01'])
+            ->extraInputAttributes(['step' => '1', 'data-cover-input' => true, 'x-on:wheel.prevent' => ''])
             ->readOnly(fn (?Project $record): bool => ! (auth()->user()?->can('cover.update') ?? false) || self::projectDetailsAreReadOnly($record));
     }
 

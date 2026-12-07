@@ -210,9 +210,9 @@ class SalesforceCustomers extends Salesforce
         $account = app(SalesforceService::class)->getAccountDetails((string) ($record['Id'] ?? ''));
         abort_unless($account !== null, 404);
         $values = Validator::make(Arr::only($data, ['cover_1', 'cover_2', 'cover_3', 'cover_direction']), [
-            'cover_1' => ['required', 'numeric', 'min:0', 'max:999.99'],
-            'cover_2' => ['required', 'numeric', 'min:0', 'max:999.99'],
-            'cover_3' => ['required', 'numeric', 'min:0', 'max:999.99'],
+            'cover_1' => ['required', 'numeric', 'multiple_of:1', 'min:0', 'max:999.99'],
+            'cover_2' => ['required', 'numeric', 'multiple_of:1', 'min:0', 'max:999.99'],
+            'cover_3' => ['required', 'numeric', 'multiple_of:1', 'min:0', 'max:999.99'],
             'cover_direction' => ['required', 'in:added,deducted'],
         ])->validate();
         SalesforceCustomerDefault::updateOrCreate(['salesforce_account_id' => $account['Id']], $values);
@@ -247,7 +247,9 @@ class SalesforceCustomers extends Salesforce
                         ...collect(['cover_1' => 'Cover 1', 'cover_2' => 'Cover 2', 'cover_3' => 'Cover 3'])
                             ->map(fn (string $label, string $field): TextInput => TextInput::make($field)
                                 ->label($label)->numeric()->required()->suffix('%')->minValue(0)->maxValue(999.99)
-                                ->extraInputAttributes(['step' => '0.01'])
+                                ->inputMode('numeric')->rule('multiple_of:1')
+                                ->formatStateUsing(fn (mixed $state): mixed => is_numeric($state) && (float) $state == (int) $state ? (string) (int) $state : $state)
+                                ->extraInputAttributes(['step' => '1', 'data-cover-input' => true, 'x-on:wheel.prevent' => ''])
                                 ->disabled(fn (): bool => ! $this->canEditRecordDefaults()))->all(),
                         ToggleButtons::make('cover_direction')
                             ->label('Cover Direction')->hiddenLabel()

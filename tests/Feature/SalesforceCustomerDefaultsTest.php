@@ -43,6 +43,13 @@ class SalesforceCustomerDefaultsTest extends TestCase
         $service->shouldReceive('getAccountOwnerOptions')->andReturn([]);
     }
 
+    public function test_saved_customer_cover_values_are_preserved_when_fallback_changes(): void
+    {
+        SalesforceCustomerDefault::factory()->create(['salesforce_account_id' => self::AccountId, 'cover_1' => 5, 'cover_2' => 5, 'cover_3' => 5]);
+
+        $this->assertSame(['cover_1' => '5.00', 'cover_2' => '5.00', 'cover_3' => '5.00', 'cover_direction' => 'added'], SalesforceCustomerDefault::coverValues(self::AccountId));
+    }
+
     public function test_manager_can_save_defaults_by_customer_id_without_updating_salesforce_fields_or_existing_projects(): void
     {
         $this->actingAs(User::factory()->manager()->create());
@@ -50,7 +57,7 @@ class SalesforceCustomerDefaultsTest extends TestCase
         $existing = Project::factory()->create(['cover_1' => 17, 'cover_2' => 8, 'cover_3' => 2, 'cover_direction' => 'added']);
         $component = Livewire::test(SalesforceCustomers::class)
             ->mountTableAction('viewRecord', self::AccountId)
-            ->assertActionDataSet(['cover_1' => '5.00', 'cover_2' => '5.00', 'cover_3' => '5.00', 'cover_direction' => 'added'])
+            ->assertActionDataSet(['cover_1' => '5', 'cover_2' => '5', 'cover_3' => '0', 'cover_direction' => 'added'])
             ->assertActionDataSet(['CreatedDate' => '23/10/2025'])
             ->assertFormFieldDoesNotExist('Website')
             ->assertFormFieldDoesNotExist('Industry')
@@ -67,15 +74,15 @@ class SalesforceCustomerDefaultsTest extends TestCase
         }
         $component->set('mountedActions.0.data.Id', '001000000000002AAA')
             ->set('mountedActions.0.data.Name', 'Forged name')
-            ->setActionData(['cover_1' => 7.25, 'cover_2' => 6, 'cover_3' => 0, 'cover_direction' => 'deducted'])
+            ->setActionData(['cover_1' => 7, 'cover_2' => 6, 'cover_3' => 0, 'cover_direction' => 'deducted'])
             ->callMountedTableAction()->assertHasNoActionErrors()->assertNotified('Customer cover defaults saved');
-        $this->assertDatabaseHas('salesforce_customer_defaults', ['salesforce_account_id' => self::AccountId, 'cover_1' => 7.25, 'cover_2' => 6, 'cover_3' => 0, 'cover_direction' => 'deducted']);
+        $this->assertDatabaseHas('salesforce_customer_defaults', ['salesforce_account_id' => self::AccountId, 'cover_1' => 7, 'cover_2' => 6, 'cover_3' => 0, 'cover_direction' => 'deducted']);
         $this->assertDatabaseCount('salesforce_customer_defaults', 1);
         $this->assertSame('17.00', $existing->fresh()->cover_1);
         $this->assertSame('added', $existing->fresh()->cover_direction);
-        $this->assertSame(['cover_1' => '5.00', 'cover_2' => '5.00', 'cover_3' => '5.00', 'cover_direction' => 'added'], SalesforceCustomerDefault::coverValues('001000000000002AAA'));
+        $this->assertSame(['cover_1' => '5.00', 'cover_2' => '5.00', 'cover_3' => '0.00', 'cover_direction' => 'added'], SalesforceCustomerDefault::coverValues('001000000000002AAA'));
         Livewire::test(SalesforceCustomers::class)->mountTableAction('viewRecord', self::AccountId)
-            ->assertActionDataSet(['cover_1' => '7.25', 'cover_2' => '6.00', 'cover_3' => '0.00', 'cover_direction' => 'deducted']);
+            ->assertActionDataSet(['cover_1' => '7', 'cover_2' => '6', 'cover_3' => '0', 'cover_direction' => 'deducted']);
         Http::assertNothingSent();
     }
 
@@ -89,6 +96,18 @@ class SalesforceCustomerDefaultsTest extends TestCase
             ->assertFormFieldDisabled('cover_1')->assertFormFieldDisabled('cover_direction');
         $this->assertNull($component->instance()->getMountedAction()->getModalSubmitAction());
         $component->set('mountedActions.0.data.cover_1', 99)->set('mountedActions.0.data.cover_direction', 'deducted')->callMountedTableAction()->assertForbidden();
+        $this->assertDatabaseCount('salesforce_customer_defaults', 0);
+    }
+
+    public function test_cover_defaults_reject_fractional_percentages(): void
+    {
+        $this->actingAs(User::factory()->manager()->create());
+        $this->fakeCustomer();
+
+        Livewire::test(SalesforceCustomers::class)->mountTableAction('viewRecord', self::AccountId)
+            ->setActionData(['cover_1' => '1.5', 'cover_2' => '2.5', 'cover_3' => '3.5'])
+            ->callMountedTableAction()->assertHasActionErrors(['cover_1' => 'multiple_of', 'cover_2' => 'multiple_of', 'cover_3' => 'multiple_of']);
+
         $this->assertDatabaseCount('salesforce_customer_defaults', 0);
     }
 
@@ -149,8 +168,71 @@ class SalesforceCustomerDefaultsTest extends TestCase
             'salesforce_pending_data' => json_encode(array_replace($opportunity, ['AccountId' => '001000000000002AAA'])),
             'name' => $opportunity['Name'], 'reference_number' => $opportunity['Project_Reference_Number__c'],
             'customer_name' => 'Customer', 'created_by_email' => $actor->email, 'date' => now()->toDateString(),
+        ])->callAction(TestAction::make('confirm_salesforce')->schemaComponent('salesforcePopulateActions', 'mountedActionSchema0'))
+            ->callMountedAction()->assertHasNoActionErrors();
+        $this->assertDatabaseHas('projects', ['salesforce_id' => $opportunity['Id'], 'has_cover' => true, 'cover_direction' => $direction, 'cover_1' => $hasSavedDefaults ? 8 : 5, 'cover_2' => $hasSavedDefaults ? 4 : 5, 'cover_3' => $hasSavedDefaults ? 2 : 0]);
+    }
+
+    public function test_project_cover_overrides_do_not_change_customer_suggestions(): void
+    {
+        $actor = User::factory()->admin()->create();
+        $this->actingAs($actor);
+        SalesforceCustomerDefault::factory()->create(['salesforce_account_id' => self::AccountId, 'cover_1' => 8, 'cover_2' => 4, 'cover_3' => 2, 'cover_direction' => 'deducted']);
+        $opportunity = ['Id' => '006000000000001AAA', 'Name' => 'CUSTOMER PROJECT', 'Project_Reference_Number__c' => 'CUSTOMER-002', 'AccountId' => self::AccountId];
+        $this->mock(SalesforceService::class)->shouldReceive('getOpportunityById')->andReturn($opportunity);
+
+        Livewire::test(ListProjects::class)->mountAction('create')->setActionData([
+            'salesforce_project' => true, 'salesforce_id' => $opportunity['Id'], 'salesforce_reference_id' => $opportunity['Id'],
+            'salesforce_pending_data' => json_encode($opportunity), 'name' => $opportunity['Name'],
+            'reference_number' => $opportunity['Project_Reference_Number__c'], 'customer_name' => 'Customer',
+            'created_by_email' => $actor->email, 'date' => now()->toDateString(),
+        ])->callAction(TestAction::make('confirm_salesforce')->schemaComponent('salesforcePopulateActions', 'mountedActionSchema0'))
+            ->setActionData(['cover_1' => 12, 'cover_2' => 0, 'cover_3' => 9, 'cover_direction' => 'added'])
+            ->callMountedAction()->assertHasNoActionErrors();
+
+        $this->assertDatabaseHas('projects', ['salesforce_id' => $opportunity['Id'], 'has_cover' => true, 'cover_1' => 12, 'cover_2' => 0, 'cover_3' => 9, 'cover_direction' => 'added']);
+        $this->assertDatabaseHas('salesforce_customer_defaults', ['salesforce_account_id' => self::AccountId, 'cover_1' => 8, 'cover_2' => 4, 'cover_3' => 2, 'cover_direction' => 'deducted']);
+    }
+
+    public function test_project_creator_can_turn_off_suggested_cover(): void
+    {
+        $actor = User::factory()->admin()->create();
+        $this->actingAs($actor);
+        SalesforceCustomerDefault::factory()->create(['salesforce_account_id' => self::AccountId]);
+        $opportunity = ['Id' => '006000000000001AAA', 'Name' => 'CUSTOMER PROJECT', 'Project_Reference_Number__c' => 'CUSTOMER-003', 'AccountId' => self::AccountId];
+        $this->mock(SalesforceService::class)->shouldReceive('getOpportunityById')->andReturn($opportunity);
+
+        Livewire::test(ListProjects::class)->mountAction('create')->setActionData([
+            'salesforce_project' => true, 'salesforce_id' => $opportunity['Id'], 'salesforce_reference_id' => $opportunity['Id'],
+            'salesforce_pending_data' => json_encode($opportunity), 'name' => $opportunity['Name'],
+            'reference_number' => $opportunity['Project_Reference_Number__c'], 'customer_name' => 'Customer',
+            'created_by_email' => $actor->email, 'date' => now()->toDateString(),
+        ])->callAction(TestAction::make('confirm_salesforce')->schemaComponent('salesforcePopulateActions', 'mountedActionSchema0'))
+            ->setActionData(['has_cover' => false])
+            ->callMountedAction()->assertHasNoActionErrors();
+
+        $this->assertDatabaseHas('projects', ['salesforce_id' => $opportunity['Id'], 'has_cover' => false, 'cover_1' => null, 'cover_2' => null, 'cover_3' => null]);
+        $this->assertDatabaseCount('salesforce_customer_defaults', 1);
+    }
+
+    public function test_project_creator_without_cover_permission_cannot_override_customer_suggestions(): void
+    {
+        $actor = User::factory()->manager()->create();
+        $actor->permissionGroup->permissions()->detach(Permission::where('key', 'cover.update')->value('id'));
+        $this->actingAs($actor);
+        SalesforceCustomerDefault::factory()->create(['salesforce_account_id' => self::AccountId, 'cover_1' => 8, 'cover_2' => 4, 'cover_3' => 2, 'cover_direction' => 'deducted']);
+        $opportunity = ['Id' => '006000000000001AAA', 'Name' => 'CUSTOMER PROJECT', 'Project_Reference_Number__c' => 'CUSTOMER-004', 'AccountId' => self::AccountId];
+        $this->mock(SalesforceService::class)->shouldReceive('getOpportunityById')->andReturn($opportunity);
+
+        Livewire::test(ListProjects::class)->mountAction('create')->setActionData([
+            'salesforce_project' => true, 'salesforce_id' => $opportunity['Id'], 'salesforce_reference_id' => $opportunity['Id'],
+            'salesforce_pending_data' => json_encode($opportunity), 'name' => $opportunity['Name'],
+            'reference_number' => $opportunity['Project_Reference_Number__c'], 'customer_name' => 'Customer',
+            'created_by_email' => $actor->email, 'date' => now()->toDateString(),
+            'has_cover' => false, 'cover_1' => 99, 'cover_direction' => 'added',
         ])->callMountedAction()->assertHasNoActionErrors();
-        $this->assertDatabaseHas('projects', ['salesforce_id' => $opportunity['Id'], 'has_cover' => true, 'cover_direction' => $direction, 'cover_1' => $hasSavedDefaults ? 8 : 5, 'cover_2' => $hasSavedDefaults ? 4 : 5, 'cover_3' => $hasSavedDefaults ? 2 : 5]);
+
+        $this->assertDatabaseHas('projects', ['salesforce_id' => $opportunity['Id'], 'has_cover' => true, 'cover_1' => 8, 'cover_2' => 4, 'cover_3' => 2, 'cover_direction' => 'deducted']);
     }
 
     public function test_customer_cover_direction_must_be_added_or_deducted(): void

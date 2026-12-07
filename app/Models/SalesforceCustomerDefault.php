@@ -16,8 +16,8 @@ class SalesforceCustomerDefault extends Model
     {
         $defaults = filled($accountId) ? static::where('salesforce_account_id', $accountId)->first() : null;
 
-        return collect(['cover_1', 'cover_2', 'cover_3'])
-            ->mapWithKeys(fn (string $field): array => [$field => $defaults?->{$field} ?? '5.00'])
+        return collect(['cover_1' => '5.00', 'cover_2' => '5.00', 'cover_3' => '0.00'])
+            ->mapWithKeys(fn (string $fallback, string $field): array => [$field => $defaults?->{$field} ?? $fallback])
             ->all() + ['cover_direction' => $defaults?->cover_direction ?? 'added'];
     }
 

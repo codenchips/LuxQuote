@@ -1019,6 +1019,23 @@ class AdminProjectResourceTest extends TestCase
         }
     }
 
+    public function test_project_cover_fields_accept_whole_numbers_and_reject_fractions(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $project = Project::factory()->for($admin)->create(['has_cover' => true, 'cover_1' => 5, 'cover_2' => 5, 'cover_3' => 0]);
+
+        Livewire::test(ListProjects::class)
+            ->callTableAction('editProject', $project, ['cover_1' => '7.5', 'cover_2' => '3.2', 'cover_3' => '0.5'])
+            ->assertHasTableActionErrors(['cover_1' => 'multiple_of', 'cover_2' => 'multiple_of', 'cover_3' => 'multiple_of']);
+
+        Livewire::test(ListProjects::class)
+            ->callTableAction('editProject', $project, ['cover_1' => '7', 'cover_2' => '3', 'cover_3' => '0'])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame('7.00', $project->fresh()->cover_1);
+    }
+
     public function test_project_details_save_preserves_metadata_without_permissions(): void
     {
         $user = User::factory()->create();

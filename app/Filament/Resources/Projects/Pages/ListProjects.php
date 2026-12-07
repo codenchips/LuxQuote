@@ -55,12 +55,6 @@ class ListProjects extends ListRecords
                             $data['salesforce_id'] = $sfData['Id'] ?? $data['salesforce_id'] ?? null;
                             $data['owner_name'] = data_get($sfData, 'Owner.Name');
                             $data['branch_name'] = data_get($sfData, 'CEF_Branch__r.Name');
-                            $hasSalesforceCover = filled($sfData['CEF_Cover__c'] ?? null);
-                            $data['has_cover'] = $hasSalesforceCover;
-                            $data['cover_direction'] = 'added';
-                            $data['cover_1'] = $hasSalesforceCover ? $sfData['CEF_Cover__c'] : null;
-                            $data['cover_2'] = $hasSalesforceCover ? '5.00' : null;
-                            $data['cover_3'] = $hasSalesforceCover ? '0.00' : null;
                             $data['value'] = $sfData['Amount'] ?? $data['value'] ?? null;
                         }
                     }
@@ -77,7 +71,7 @@ class ListProjects extends ListRecords
 
                     $data = ProjectForm::normaliseVisibilityData($data);
 
-                    if ($customerCoverDefaults !== null) {
+                    if ($customerCoverDefaults !== null && ! ((auth()->user()?->can('pricing.view') ?? false) && (auth()->user()?->can('cover.update') ?? false))) {
                         $data = array_replace($data, $customerCoverDefaults, ['has_cover' => true]);
                     }
 
