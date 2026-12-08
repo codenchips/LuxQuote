@@ -123,6 +123,13 @@ class ViewProject extends ViewRecord
 
     public bool $pricingMode = false;
 
+    /** @var array<int, array{field: string, direction: string}> */
+    public array $areaLineSorts = [];
+
+    public ?string $pricingSortField = null;
+
+    public string $pricingSortDirection = 'asc';
+
     public bool $projectLockAutoReleased = false;
 
     private bool $projectValueChangedDuringDetailsSave = false;
@@ -427,11 +434,127 @@ class ViewProject extends ViewRecord
     {
         abort_unless($this->canViewPrices(), 403);
 
-        return $this->getAreas()
+        $groups = $this->getAreas()
             ->flatMap(fn (ProjectArea $area) => $area->lines)
-            ->groupBy(fn (ProjectLine $line): string => filled($line->code)
-                ? 'sku:'.$this->normaliseSku($line->code)
-                : 'line:'.$line->id);
+            ->groupBy(fn (ProjectLine $line): string => $this->pricingGroupKey($line));
+
+        if (! in_array($this->pricingSortField, ['code', 'description'], true)) {
+            return $groups;
+        }
+
+        return $groups->sortBy(function ($lines): string {
+            if ($this->pricingSortField === 'description' && $lines->pluck('description')->unique()->count() > 1) {
+                return 'Mixed descriptions';
+            }
+
+            return (string) $lines->first()->getAttribute($this->pricingSortField);
+        }, SORT_NATURAL | SORT_FLAG_CASE, $this->pricingSortDirection === 'desc');
+    }
+
+    /** @return array<int, string|null> */
+    public function getPricingRrpByLineId(): array
+    {
+        abort_unless($this->canViewPrices(), 403);
+
+        $lines = $this->getAreas()->flatMap(fn (ProjectArea $area) => $area->lines);
+        $codes = $lines->pluck('code')->filter(fn ($code): bool => filled($code))
+            ->flatMap(fn (string $code): array => [trim($code), strtoupper(trim($code))])
+            ->unique()->values();
+
+        $products = Product::query()->whereIn('sku', $codes)->get(['sku', 'price'])
+            ->keyBy(fn (Product $product): string => strtoupper(trim($product->sku)));
+
+        return $lines->mapWithKeys(fn (ProjectLine $line): array => [
+            $line->id => filled($line->code) ? $products->get(strtoupper(trim($line->code)))?->price : null,
+        ])->all();
+    }
+
+    public function toggleAreaLineSort(int $areaId, string $field): void
+    {
+        abort_unless(in_array($field, ['code', 'description'], true), 404);
+        $this->findAreaInViewingRevision($areaId);
+
+        $current = $this->areaLineSorts[$areaId] ?? null;
+        if (($current['field'] ?? null) !== $field) {
+            $this->areaLineSorts[$areaId] = ['field' => $field, 'direction' => 'asc'];
+        } elseif ($current['direction'] === 'asc') {
+            $this->areaLineSorts[$areaId]['direction'] = 'desc';
+        } else {
+            unset($this->areaLineSorts[$areaId]);
+        }
+    }
+
+    public function togglePricingSort(string $field): void
+    {
+        abort_unless($this->canViewPrices(), 403);
+        abort_unless(in_array($field, ['code', 'description'], true), 404);
+
+        if ($this->pricingSortField !== $field) {
+            $this->pricingSortField = $field;
+            $this->pricingSortDirection = 'asc';
+        } elseif ($this->pricingSortDirection === 'asc') {
+            $this->pricingSortDirection = 'desc';
+        } else {
+            $this->pricingSortField = null;
+            $this->pricingSortDirection = 'asc';
+        }
+    }
+
+    public function sortedAreaLines(ProjectArea $area): Collection
+    {
+        abort_unless($area->project_id === $this->record->id && $area->project_revision_id === $this->viewingRevisionId, 404);
+
+        $sort = $this->areaLineSorts[$area->id] ?? null;
+
+        if (! in_array($sort['field'] ?? null, ['code', 'description'], true)) {
+            return $area->lines;
+        }
+
+        return $area->lines->sortBy(fn (ProjectLine $line): string => (string) $line->getAttribute($sort['field']), SORT_NATURAL | SORT_FLAG_CASE, ($sort['direction'] ?? null) === 'desc');
+    }
+
+    private function pricingGroupKey(ProjectLine $line): string
+    {
+        if (blank($line->code)) {
+            return 'line:'.$line->id;
+        }
+
+        return json_encode([$this->normaliseSku($line->code), $this->normaliseRef($line->ref)], JSON_THROW_ON_ERROR);
+    }
+
+    public function updatePricingRef(int $lineId, mixed $value): bool
+    {
+        abort_unless($this->canViewPrices(), 403);
+
+        if (! $this->ensureViewingRevisionIsEditable()) {
+            return false;
+        }
+
+        Validator::make(['ref' => $value], ['ref' => ['nullable', 'string', 'max:6']])->validate();
+
+        $line = $this->findLineInViewingRevision($lineId);
+        $ref = $this->normaliseRef($value);
+        $groupKey = $this->pricingGroupKey($line);
+        $code = filled($line->code) ? $this->normaliseSku($line->code) : null;
+        $lines = $this->getAreas()->flatMap(fn (ProjectArea $area) => $area->lines);
+
+        if ($ref !== null && $lines->contains(fn (ProjectLine $candidate): bool => $this->normaliseRef($candidate->ref) === $ref
+            && (filled($candidate->code) ? $this->normaliseSku($candidate->code) : null) !== $code
+        )) {
+            Notification::make()->warning()->title('Ref already in use')->body('This Ref is already assigned to a different SKU in this revision.')->send();
+
+            return false;
+        }
+
+        DB::transaction(function () use ($lines, $groupKey, $ref): void {
+            foreach ($lines as $candidate) {
+                if ($this->pricingGroupKey($candidate) === $groupKey) {
+                    $this->updateLineField($candidate->id, 'ref', $ref);
+                }
+            }
+        });
+
+        return true;
     }
 
     public function updatePricingGroup(int $lineId, mixed $value): void
@@ -459,6 +582,39 @@ class ViewProject extends ViewRecord
                 $this->updateLineField($line->id, 'unit_price', $value);
             }
         });
+    }
+
+    public function updatePricingCover(int $lineId, string $field, mixed $value): bool
+    {
+        abort_unless(in_array($field, ['cover_1', 'cover_2', 'cover_3'], true), 404);
+
+        if (! $this->ensureViewingRevisionCoverIsEditable()) {
+            return false;
+        }
+
+        $validator = Validator::make(['cover' => $value], [
+            'cover' => ['nullable', 'numeric', 'multiple_of:1', 'min:0', 'max:999'],
+        ]);
+
+        if ($validator->fails()) {
+            Notification::make()->warning()->title('Enter a whole number from 0 to 999')->send();
+
+            return false;
+        }
+
+        $line = $this->findLineInViewingRevision($lineId);
+        abort_if($line->isNoOffer(), 403);
+        $groupKey = $this->pricingGroupKey($line);
+        $lines = $this->getAreas()->flatMap(fn (ProjectArea $area) => $area->lines)
+            ->filter(fn (ProjectLine $candidate): bool => $this->pricingGroupKey($candidate) === $groupKey);
+
+        DB::transaction(function () use ($lines, $field, $value): void {
+            foreach ($lines as $candidate) {
+                $this->updateLineField($candidate->id, $field, $value);
+            }
+        });
+
+        return true;
     }
 
     /** @return array{qty: int, items: int, value: float, net_value: float} */

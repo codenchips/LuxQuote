@@ -12,9 +12,9 @@
     $projectHasCover = $this->projectHasCover();
     $showLineCovers = $canViewPrices && $projectHasCover && $this->showLineCovers;
     $lineGridColumns = match (true) {
-        $canViewPrices && $projectHasCover => '20px 150px 65px 1fr 60px 76px 95px 95px 1fr 70px 48px',
-        $canViewPrices => '20px 150px 65px 1fr 60px 76px 95px 1fr 70px 48px',
-        default => '20px 150px 65px 1fr 60px 76px 1fr 48px',
+        $canViewPrices && $projectHasCover => '20px 150px 65px minmax(0, 1fr) 60px 76px 95px 95px minmax(150px, 1fr) 70px 48px',
+        $canViewPrices => '20px 150px 65px minmax(0, 1fr) 60px 76px 95px minmax(150px, 1fr) 70px 48px',
+        default => '20px 150px 65px minmax(0, 1fr) 60px 76px minmax(150px, 1fr) 48px',
     };
 @endphp
 <div
@@ -233,18 +233,23 @@
     </div>
 
     @if($canViewPrices && $this->pricingMode)
+    @php $pricingRrpByLineId = $this->getPricingRrpByLineId(); @endphp
     <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
         <div class="border-b border-gray-100 px-4 py-3 font-medium text-gray-900 dark:border-gray-800 dark:text-white">Pricing</div>
         <table class="w-full min-w-[700px] text-left text-sm">
-            <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500 dark:bg-gray-800/40 dark:text-gray-400">
+            <thead class="whitespace-nowrap bg-gray-50 text-xs uppercase tracking-wide text-gray-500 dark:bg-gray-800/40 dark:text-gray-400">
                 <tr>
-                    <th class="px-4 py-2">Code</th>
+                    <th class="px-4 py-2" @if($this->pricingSortField === 'code') aria-sort="{{ $this->pricingSortDirection === 'asc' ? 'ascending' : 'descending' }}" @endif><button type="button" wire:click="togglePricingSort('code')" class="hover:text-primary-500">Code <span aria-hidden="true">{{ $this->pricingSortField === 'code' ? ($this->pricingSortDirection === 'asc' ? '↑' : '↓') : '↕' }}</span></button></th>
                     <th class="px-4 py-2">Ref</th>
-                    <th class="px-4 py-2">Description</th>
+                    <th class="w-full px-4 py-2" @if($this->pricingSortField === 'description') aria-sort="{{ $this->pricingSortDirection === 'asc' ? 'ascending' : 'descending' }}" @endif><button type="button" wire:click="togglePricingSort('description')" class="hover:text-primary-500">Description <span aria-hidden="true">{{ $this->pricingSortField === 'description' ? ($this->pricingSortDirection === 'asc' ? '↑' : '↓') : '↕' }}</span></button></th>
                     <th class="px-4 py-2 text-right">Qty</th>
+                    @if($projectHasCover)
+                        <th colspan="3" scope="colgroup" class="px-1 py-2 text-left">Cover</th>
+                    @endif
                     @if($projectHasCover && $this->record->cover_direction !== 'added')<th class="px-4 py-2 text-right">Net</th>@endif
-                    <th class="px-4 py-2 text-right">{{ $projectHasCover && $this->record->cover_direction === 'added' ? 'Net price' : 'Price' }}</th>
+                    <th class="min-w-36 px-4 py-2 text-right">{{ $projectHasCover && $this->record->cover_direction === 'added' ? 'Net price' : 'Price' }}</th>
                     @if($projectHasCover && $this->record->cover_direction === 'added')<th class="px-4 py-2 text-right">Total price</th>@endif
+                    <th class="px-4 py-2 text-right">RRP</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
@@ -252,7 +257,6 @@
                     @php
                         $line = $lines->first();
                         $prices = $lines->map(fn ($item) => $item->unit_price)->uniqueStrict();
-                        $refs = $lines->map(fn ($item) => $item->ref ?: '—')->unique();
                         $descriptions = $lines->map(fn ($item) => $item->description)->unique();
                         $netPrices = $lines->map(fn ($item) => $item->netUnitPriceForProject($this->record))->unique();
                         $totalPrices = $lines->map(fn ($item) => $item->totalUnitPriceForProject($this->record))->unique();
@@ -260,9 +264,48 @@
                     @endphp
                     <tr wire:key="pricing-group-{{ $line->id }}" class="text-gray-900 dark:text-white">
                         <td class="px-4 py-2 font-mono">{{ $line->code ?: '—' }}</td>
-                        <td class="px-4 py-2">{{ $refs->count() === 1 ? $refs->first() : 'Mixed' }}</td>
+                        <td class="px-4 py-2">
+                            <input
+                                type="text" maxlength="6" data-line-column="pricing_ref"
+                                aria-label="Ref for {{ $line->code ?: 'line '.$line->id }}"
+                                value="{{ $line->ref }}" placeholder="—"
+                                @disabled(! $canEditLines || $revisionLocked || $projectEditLocked)
+                                x-on:focus="$el.dataset.initialValue = $el.value"
+                                x-on:keydown.arrow-up="focusAdjacentLineField($el, -1, $event)"
+                                x-on:keydown.arrow-down="focusAdjacentLineField($el, 1, $event)"
+                                x-on:keydown.enter.prevent="focusAdjacentLineField($el, 1, $event)"
+                                x-on:blur="if ($el.value !== $el.dataset.initialValue) { const input = $el; $wire.updatePricingRef({{ $line->id }}, input.value).then((saved) => { if (! saved) input.value = input.dataset.initialValue; }); }"
+                                class="w-20 rounded border border-transparent bg-transparent px-2 py-1 font-mono uppercase hover:border-gray-300 focus:border-primary-500 focus:outline-none disabled:opacity-70 dark:hover:border-gray-600"
+                            />
+                        </td>
                         <td class="px-4 py-2">{{ $descriptions->count() === 1 ? $descriptions->first() : 'Mixed descriptions' }}</td>
                         <td class="px-4 py-2 text-right">{{ number_format($lines->sum('qty')) }}@if($eachCount) <span class="text-gray-500">+ {{ $eachCount }} Each</span>@endif</td>
+                        @if($projectHasCover)
+                            @foreach(['cover_1' => 'Cover 1', 'cover_2' => 'Cover 2', 'cover_3' => 'Cover 3'] as $coverField => $coverLabel)
+                                <td class="w-20 max-w-20 px-1 py-2 text-right" style="min-width: 4.5rem">
+                                        @php
+                                            $coverValues = $lines->pluck($coverField)->uniqueStrict();
+                                            $coverValue = $coverValues->count() === 1 ? $coverValues->first() : null;
+                                            $displayCover = $coverValue !== null ? rtrim(rtrim($coverValue, '0'), '.') : '';
+                                        @endphp
+                                        <label class="relative block">
+                                            <input
+                                                type="text" inputmode="numeric" data-line-column="pricing_{{ $coverField }}" data-line-numeric
+                                                aria-label="{{ $coverLabel }} for {{ $line->code ?: 'line '.$line->id }}"
+                                                value="{{ $displayCover }}" placeholder="{{ $coverValues->count() > 1 ? 'Mixed' : 'C'.$loop->iteration }}"
+                                                @disabled(! $canEditCover || $revisionLocked || $projectEditLocked || $line->isNoOffer())
+                                                x-on:focus="$el.dataset.initialValue = $el.value"
+                                                x-on:keydown.arrow-up="focusAdjacentLineField($el, -1, $event)"
+                                                x-on:keydown.arrow-down="focusAdjacentLineField($el, 1, $event)"
+                                                x-on:keydown.enter.prevent="focusAdjacentLineField($el, 1, $event)"
+                                                x-on:blur="if ($el.value !== $el.dataset.initialValue) { const input = $el; $wire.updatePricingCover({{ $line->id }}, '{{ $coverField }}', input.value).then((saved) => { if (! saved) input.value = input.dataset.initialValue; }); }"
+                                                class="w-full rounded border border-transparent bg-transparent px-1 py-1 pr-3 text-right text-xs hover:border-gray-300 focus:border-primary-500 focus:outline-none disabled:opacity-70 dark:hover:border-gray-600"
+                                            />
+                                            <span class="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-[10px] text-gray-400">%</span>
+                                        </label>
+                                </td>
+                            @endforeach
+                        @endif
                         @if($projectHasCover && $this->record->cover_direction !== 'added')
                             <td class="px-4 py-2 text-right">{{ $netPrices->count() > 1 ? 'Mixed' : ($netPrices->first() === null ? '—' : number_format($netPrices->first(), 2)) }}</td>
                         @endif
@@ -277,16 +320,26 @@
                                 x-on:keydown.arrow-up="focusAdjacentLineField($el, -1, $event)"
                                 x-on:keydown.arrow-down="focusAdjacentLineField($el, 1, $event)"
                                 x-on:keydown.enter.prevent="focusAdjacentLineField($el, 1, $event)"
-                                x-on:blur="if ($el.value !== $el.dataset.initialValue) { $wire.updatePricingGroup({{ $line->id }}, $el.value); }"
+                                x-on:blur="
+                                    if ($el.value !== $el.dataset.initialValue) {
+                                        const raw = $el.value.trim();
+                                        const price = Number(raw);
+                                        if (raw !== '' && Number.isFinite(price) && price >= 0 && price <= 99999999.99) {
+                                            $el.value = price.toFixed(2);
+                                        }
+                                        $wire.updatePricingGroup({{ $line->id }}, $el.value);
+                                    }
+                                "
                                 class="w-28 rounded border border-transparent bg-transparent px-2 py-1 text-right hover:border-gray-300 focus:border-primary-500 focus:outline-none disabled:opacity-70 dark:hover:border-gray-600"
                             />
                         </td>
                         @if($projectHasCover && $this->record->cover_direction === 'added')
                             <td class="px-4 py-2 text-right">{{ $totalPrices->count() > 1 ? 'Mixed' : ($totalPrices->first() === null ? '—' : number_format($totalPrices->first(), 2)) }}</td>
                         @endif
+                        <td class="px-4 py-2 text-right">{{ ($pricingRrpByLineId[$line->id] ?? null) !== null ? number_format((float) $pricingRrpByLineId[$line->id], 2) : '—' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">No lines in this revision.</td></tr>
+                    <tr><td colspan="10" class="px-4 py-8 text-center text-gray-500">No lines in this revision.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -379,25 +432,25 @@
                     style="grid-template-columns: {{ $lineGridColumns }}"
                 >
                     <div></div>
-                    <div>Code</div>
+                    <div><button type="button" wire:click="toggleAreaLineSort({{ $area->id }}, 'code')" class="hover:text-primary-500" aria-label="Sort {{ $area->name }} by code{{ ($this->areaLineSorts[$area->id]['field'] ?? null) === 'code' ? ', '.(($this->areaLineSorts[$area->id]['direction'] ?? '') === 'asc' ? 'ascending' : 'descending') : '' }}">Code <span aria-hidden="true">{{ ($this->areaLineSorts[$area->id]['field'] ?? null) === 'code' ? (($this->areaLineSorts[$area->id]['direction'] ?? '') === 'asc' ? '↑' : '↓') : '↕' }}</span></button></div>
                     <div>Ref</div>
-                    <div>Description</div>
-                    <div class="text-center">Qty</div>
-                    <div>Type</div>
+                    <div><button type="button" wire:click="toggleAreaLineSort({{ $area->id }}, 'description')" class="hover:text-primary-500" aria-label="Sort {{ $area->name }} by description{{ ($this->areaLineSorts[$area->id]['field'] ?? null) === 'description' ? ', '.(($this->areaLineSorts[$area->id]['direction'] ?? '') === 'asc' ? 'ascending' : 'descending') : '' }}">Description <span aria-hidden="true">{{ ($this->areaLineSorts[$area->id]['field'] ?? null) === 'description' ? (($this->areaLineSorts[$area->id]['direction'] ?? '') === 'asc' ? '↑' : '↓') : '↕' }}</span></button></div>
+                    <div style="padding-right: 9px; text-align: right">Qty</div>
+                    <div style="padding-left: 16px">Type</div>
                     @if($canViewPrices)
                         @if($projectHasCover)
                             @if($this->record->cover_direction === 'added')
-                                <div class="text-center">Net</div>
-                                <div class="text-right">Price</div>
+                                <div style="padding-right: 9px; text-align: right">Net</div>
+                                <div style="padding-right: 9px; text-align: right">Price</div>
                             @else
-                                <div class="text-right">Net</div>
-                                <div class="text-center">Price</div>
+                                <div style="padding-right: 9px; text-align: right">Net</div>
+                                <div style="padding-right: 9px; text-align: right">Price</div>
                             @endif
                         @else
-                            <div class="text-center">Price</div>
+                            <div style="padding-right: 9px; text-align: right">Price</div>
                         @endif
                     @endif
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2" @if($canViewPrices) style="padding-left: 24px" @endif>
                         <span>{{ $showLineCovers ? 'Cover' : 'Notes' }}</span>
                         @if($canViewPrices && $projectHasCover)
                             <button
@@ -419,11 +472,12 @@
                 {{-- Sortable lines --}}
                 <div
                     data-area-lines="{{ $area->id }}"
+                    wire:key="area-lines-{{ $area->id }}-{{ $this->areaLineSorts[$area->id]['field'] ?? 'manual' }}-{{ $this->areaLineSorts[$area->id]['direction'] ?? 'none' }}"
                     x-sort="(id, pos) => $wire.sortLine(parseInt(id), pos, {{ $area->id }})"
-                    x-sort:config="{ group: 'projectLines', animation: 150, disabled: {{ (! $canEditLines || $revisionLocked || $projectEditLocked) ? 'true' : 'false' }} }"
+                    x-sort:config="{ group: 'projectLines', animation: 150, disabled: {{ (! $canEditLines || $revisionLocked || $projectEditLocked || isset($this->areaLineSorts[$area->id])) ? 'true' : 'false' }} }"
                     class="divide-y divide-gray-100 dark:divide-gray-800 border-t border-gray-100 dark:border-gray-800"
                 >
-                    @foreach($area->lines as $line)
+                    @foreach($this->sortedAreaLines($area) as $line)
                     <div
                         data-project-line-row
                         wire:key="line-{{ $line->id }}"
@@ -438,7 +492,8 @@
                         {{-- Drag handle --}}
                         <div
                             x-sort:handle
-                            class="cursor-grab text-gray-300 hover:text-gray-500 dark:hover:text-gray-400 flex items-center justify-center"
+                            @if(isset($this->areaLineSorts[$area->id])) title="Clear the column sort to reorder lines" @endif
+                            class="{{ isset($this->areaLineSorts[$area->id]) ? 'cursor-not-allowed opacity-40' : 'cursor-grab' }} text-gray-300 hover:text-gray-500 dark:hover:text-gray-400 flex items-center justify-center"
                         >
                             <x-heroicon-s-bars-2 class="w-4 h-4" />
                         </div>
@@ -561,11 +616,11 @@
                                         placeholder="0.00"
                                         class="w-full rounded border border-transparent bg-transparent px-2 py-1 text-sm text-right hover:border-gray-300 dark:hover:border-gray-600 focus:border-primary-500 focus:outline-none text-gray-900 dark:text-white"
                                     />
-                                    <div class="px-2 py-1 text-right text-sm font-medium text-gray-900 dark:text-white">
+                                    <div class="px-2 py-1 text-right text-sm font-medium text-gray-900 dark:text-white" style="padding-right: 9px">
                                         {{ $line->totalUnitPriceForProject($this->record) !== null ? number_format((float) $line->totalUnitPriceForProject($this->record), 2) : '—' }}
                                     </div>
                                 @else
-                                    <div class="px-2 py-1 text-right text-sm font-medium text-gray-900 dark:text-white">
+                                    <div class="px-2 py-1 text-right text-sm font-medium text-gray-900 dark:text-white" style="padding-right: 9px">
                                         {{ $line->netUnitPriceForProject($this->record) !== null ? number_format((float) $line->netUnitPriceForProject($this->record), 2) : '—' }}
                                     </div>
                                     <input

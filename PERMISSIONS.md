@@ -216,7 +216,7 @@ User-triggered Quote, Schedule, shared-datasheet, and Document Pack PDF generati
 
 `pricing.view` is the global switch for price visibility.
 
-The project page's Pricing mode requires `pricing.view`. It groups the viewed revision's lines by SKU without changing areas or quantities; blank codes stay separate. Price changes require both `pricing.update` and `projects.update-lines`, and follow the same project edit lock and approved-revision restrictions as ordinary line edits. The server checks permissions and scopes every affected line to the current project and viewed revision. Different existing prices are shown as Mixed until the user enters a replacement.
+The project page's Pricing mode requires `pricing.view`. It groups the viewed revision's lines by SKU and Ref without changing areas or quantities; blank codes stay separate. The read-only RRP column shows the current catalogue price for the SKU, or a dash when none exists, under the same `pricing.view` permission. Ref editing requires `projects.update-lines`, and nonblank Refs cannot be assigned to different SKUs in the viewed revision. Matching SKU and Ref groups merge visually after a Ref change; blank Refs are allowed. Price edits affect every line with the same SKU, including other Ref groups, and require both `pricing.update` and `projects.update-lines`. Both edits follow the project edit lock and approved-revision restrictions. The server checks permissions and scopes every affected line to the current project and viewed revision. Different existing prices are shown as Mixed until the user enters a replacement.
 
 If a user does not have `pricing.view`:
 
@@ -234,6 +234,8 @@ If a user has `pricing.view` but not `pricing.update`:
 Any code that allows `pricing.update` should assume `pricing.view` is also required.
 
 Cover percentages and calculated net prices are price-related. Users need `pricing.view` to see Has Cover, Cover Direction, Cover values, Net Price, and Net Project Total. They also need `cover.update` to change the project Cover configuration, project line Cover overrides, or unresolved validation issue values. Validated/approved rows show Cover values as read-only text.
+
+For Cover-enabled projects, Pricing mode displays Cover 1–3 in separate columns before the price columns. A whole-number edit applies to the displayed SKU and Ref group, using `pricing.view` and `cover.update` and the existing project and revision locks. Blank values continue to inherit the project defaults; mixed values are indicated without changing them. Existing fractional values are preserved until edited.
 
 Cover controls and calculations are active only when `projects.has_cover` is true. Enabling Cover on a project defaults Cover 1, Cover 2, and Cover 3 to `5.00`, `5.00`, and `0.00`. Blank line-level Cover values inherit the project Cover defaults. Validation should only flag Cover when the effective line values differ from the project defaults, and it must not emit Cover issues for projects without Cover enabled.
 
