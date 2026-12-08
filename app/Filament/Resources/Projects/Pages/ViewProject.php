@@ -121,6 +121,8 @@ class ViewProject extends ViewRecord
 
     public bool $showLineCovers = false;
 
+    public bool $pricingMode = false;
+
     public bool $projectLockAutoReleased = false;
 
     private bool $projectValueChangedDuringDetailsSave = false;
@@ -383,6 +385,13 @@ class ViewProject extends ViewRecord
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close'),
 
+            Action::make('togglePricingMode')
+                ->label(fn (): string => $this->pricingMode ? 'Area mode' : 'Pricing mode')
+                ->icon('heroicon-o-currency-pound')
+                ->color('gray')
+                ->visible(fn (): bool => $this->canViewPrices())
+                ->action(fn () => $this->togglePricingMode()),
+
             Action::make('toggleDesignComplete')
                 ->label('Design Complete')
                 ->icon(fn (): string => $this->record->status === ProjectStatus::DesignComplete
@@ -401,9 +410,55 @@ class ViewProject extends ViewRecord
     public function getAreas(): Collection
     {
         return ProjectArea::where('project_revision_id', $this->viewingRevisionId)
+            ->where('project_id', $this->record->id)
             ->with(['lines' => fn ($q) => $q->orderBy('sort_order')])
             ->orderBy('sort_order')
             ->get();
+    }
+
+    public function togglePricingMode(): void
+    {
+        abort_unless($this->canViewPrices(), 403);
+
+        $this->pricingMode = ! $this->pricingMode;
+    }
+
+    public function getPricingGroups(): \Illuminate\Support\Collection
+    {
+        abort_unless($this->canViewPrices(), 403);
+
+        return $this->getAreas()
+            ->flatMap(fn (ProjectArea $area) => $area->lines)
+            ->groupBy(fn (ProjectLine $line): string => filled($line->code)
+                ? 'sku:'.$this->normaliseSku($line->code)
+                : 'line:'.$line->id);
+    }
+
+    public function updatePricingGroup(int $lineId, mixed $value): void
+    {
+        abort_unless($this->canViewPrices() && $this->canEditPrices(), 403);
+
+        if (! $this->ensureViewingRevisionIsEditable()) {
+            return;
+        }
+
+        Validator::make(['price' => $value], [
+            'price' => ['nullable', 'numeric', 'min:0', 'max:'.self::MaxProjectLinePrice],
+        ])->validate();
+
+        $line = $this->findLineInViewingRevision($lineId);
+        $code = filled($line->code) ? $this->normaliseSku($line->code) : null;
+
+        $lines = $this->getAreas()->flatMap(fn (ProjectArea $area) => $area->lines)
+            ->filter(fn (ProjectLine $candidate): bool => $code === null
+                ? $candidate->id === $line->id
+                : filled($candidate->code) && $this->normaliseSku($candidate->code) === $code);
+
+        DB::transaction(function () use ($lines, $value): void {
+            foreach ($lines as $line) {
+                $this->updateLineField($line->id, 'unit_price', $value);
+            }
+        });
     }
 
     /** @return array{qty: int, items: int, value: float, net_value: float} */

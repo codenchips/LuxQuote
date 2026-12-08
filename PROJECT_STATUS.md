@@ -1,6 +1,16 @@
 # Company App — Project Status
 
-_Last updated: 20 November 2026_
+_Last updated: 7 December 2026_
+
+---
+
+## Customer Cover Suggestions — 7 December 2026
+
+- **Customer defaults:** A Salesforce customer without explicitly saved Cover settings has suggested values of 5%, 5%, and 0%, with Added direction. Settings saved on a customer record remain in place, including previously saved 5%, 5%, 5% values; the new fallback does not rewrite customer or project data.
+- **New projects:** Confirming a Salesforce project populates the create sidebar with its verified customer's Cover suggestions and enables Cover. A user with `pricing.view` and `cover.update` may change any of the three values, switch direction, or turn Cover off for that project. Those choices take precedence when the project is saved and do not change the customer's saved suggestions. Without those project Cover permissions, the verified customer defaults are applied server-side and cannot be overridden through a request.
+- **Separate permissions:** Customer suggestions can be edited only in Customer Details by users with `salesforce.view`, `pricing.view`, and `salesforce.customers.update`. Project Cover changes use `cover.update` and `pricing.view` independently. See [PERMISSIONS.md](PERMISSIONS.md).
+- **Cover input behaviour:** The project details and Customer Details Cover fields accept whole-number percentages from 0 to 999, display whole values without decimal places, hide number input arrows, and prevent scroll-wheel changes. Existing fractional stored values are preserved, and the underlying Cover columns retain two-decimal storage. This input change does not alter line-level or validation Cover fields.
+- **Verification:** Focused customer-default tests passed (17 tests, 159 assertions), including fallback values, saved defaults, project overrides, disabling Cover, and permission enforcement. Pint passed. The full suite was not run for these changes.
 
 ---
 

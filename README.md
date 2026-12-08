@@ -9,7 +9,7 @@ A Laravel + Filament application for managing quotes and projects.
 - Pasted pricing can update one Area or all Areas in the active revision, marking lines as `Priced` or `Unpriced`.
 - Admin validation separates unresolved **Issues** from **Validated** lines.
 - Running validation marks a revision ready to approve; clicking **Approve Revision** locks the revision.
-- Salesforce project creation is the default create mode and can populate reference, customer, owner email, cover, and value from the selected Opportunity.
+- Salesforce project creation is the default create mode and can populate reference, customer, owner email, cover, and value from the selected Opportunity. Customer Cover suggestions default to 5%, 5%, 0% and can be overridden for an individual project without changing the customer record.
 - Quote and Schedule output supports optional datasheets/legal pages, Tender-aware cover sheets, stable revision filenames, Salesforce version uploads, and reusable Document Packs.
 - The permission-aware sidebar groups Salesforce Customers, Projects and Visits; Catalogue; Resources; Reporting; and Administration. History defaults to a three-month retention window.
 - Administrator-only Tools provides scheduled maintenance, Salesforce push control, and MySQL database export/import. Database dumps exclude uploaded files; imports replace the configured database. Read the safety guidance in [DEPLOYMENT.md](DEPLOYMENT.md) first.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Customer Cover suggestions now fall back to 5%, 5%, 0% with Added direction when no customer-specific values have been saved. Existing saved defaults remain unchanged.
+- New Salesforce projects show the verified customer's Cover suggestions in the create sidebar. Users with project Cover permission can override the values, change direction, or disable Cover for that project without changing the customer record. Customer default editing retains its separate permission.
+- Project details and Customer Details Cover inputs accept whole-number percentages, hide spinner arrows, and ignore scroll-wheel changes. Existing fractional stored values are retained.
+
 ## 0.2.24 - 2026-11-20
 
 Version: `0.2.23` -> `0.2.24`

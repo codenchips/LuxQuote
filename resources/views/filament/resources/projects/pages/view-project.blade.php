@@ -232,6 +232,66 @@
         @endif
     </div>
 
+    @if($canViewPrices && $this->pricingMode)
+    <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+        <div class="border-b border-gray-100 px-4 py-3 font-medium text-gray-900 dark:border-gray-800 dark:text-white">Pricing</div>
+        <table class="w-full min-w-[700px] text-left text-sm">
+            <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500 dark:bg-gray-800/40 dark:text-gray-400">
+                <tr>
+                    <th class="px-4 py-2">Code</th>
+                    <th class="px-4 py-2">Ref</th>
+                    <th class="px-4 py-2">Description</th>
+                    <th class="px-4 py-2 text-right">Qty</th>
+                    @if($projectHasCover && $this->record->cover_direction !== 'added')<th class="px-4 py-2 text-right">Net</th>@endif
+                    <th class="px-4 py-2 text-right">{{ $projectHasCover && $this->record->cover_direction === 'added' ? 'Net price' : 'Price' }}</th>
+                    @if($projectHasCover && $this->record->cover_direction === 'added')<th class="px-4 py-2 text-right">Total price</th>@endif
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                @forelse($this->getPricingGroups() as $lines)
+                    @php
+                        $line = $lines->first();
+                        $prices = $lines->map(fn ($item) => $item->unit_price)->uniqueStrict();
+                        $refs = $lines->map(fn ($item) => $item->ref ?: '—')->unique();
+                        $descriptions = $lines->map(fn ($item) => $item->description)->unique();
+                        $netPrices = $lines->map(fn ($item) => $item->netUnitPriceForProject($this->record))->unique();
+                        $totalPrices = $lines->map(fn ($item) => $item->totalUnitPriceForProject($this->record))->unique();
+                        $eachCount = $lines->where('qty_is_each', true)->count();
+                    @endphp
+                    <tr wire:key="pricing-group-{{ $line->id }}" class="text-gray-900 dark:text-white">
+                        <td class="px-4 py-2 font-mono">{{ $line->code ?: '—' }}</td>
+                        <td class="px-4 py-2">{{ $refs->count() === 1 ? $refs->first() : 'Mixed' }}</td>
+                        <td class="px-4 py-2">{{ $descriptions->count() === 1 ? $descriptions->first() : 'Mixed descriptions' }}</td>
+                        <td class="px-4 py-2 text-right">{{ number_format($lines->sum('qty')) }}@if($eachCount) <span class="text-gray-500">+ {{ $eachCount }} Each</span>@endif</td>
+                        @if($projectHasCover && $this->record->cover_direction !== 'added')
+                            <td class="px-4 py-2 text-right">{{ $netPrices->count() > 1 ? 'Mixed' : ($netPrices->first() === null ? '—' : number_format($netPrices->first(), 2)) }}</td>
+                        @endif
+                        <td class="px-4 py-2 text-right">
+                            <input
+                                type="text" inputmode="decimal" data-line-column="pricing_unit_price" data-line-numeric
+                                aria-label="Price for {{ $line->code ?: 'line '.$line->id }}"
+                                value="{{ $prices->count() === 1 ? $prices->first() : '' }}"
+                                placeholder="{{ $prices->count() > 1 ? 'Mixed' : '0.00' }}"
+                                @disabled(! $canEditLines || ! $canEditPrices || $revisionLocked || $projectEditLocked || $line->isNoOffer())
+                                x-on:focus="$el.dataset.initialValue = $el.value"
+                                x-on:keydown.arrow-up="focusAdjacentLineField($el, -1, $event)"
+                                x-on:keydown.arrow-down="focusAdjacentLineField($el, 1, $event)"
+                                x-on:keydown.enter.prevent="focusAdjacentLineField($el, 1, $event)"
+                                x-on:blur="if ($el.value !== $el.dataset.initialValue) { $wire.updatePricingGroup({{ $line->id }}, $el.value); }"
+                                class="w-28 rounded border border-transparent bg-transparent px-2 py-1 text-right hover:border-gray-300 focus:border-primary-500 focus:outline-none disabled:opacity-70 dark:hover:border-gray-600"
+                            />
+                        </td>
+                        @if($projectHasCover && $this->record->cover_direction === 'added')
+                            <td class="px-4 py-2 text-right">{{ $totalPrices->count() > 1 ? 'Mixed' : ($totalPrices->first() === null ? '—' : number_format($totalPrices->first(), 2)) }}</td>
+                        @endif
+                    </tr>
+                @empty
+                    <tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">No lines in this revision.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+    @else
     {{-- Areas accordion list --}}
     <div class="space-y-3">
         @forelse($this->getAreas() as $area)
@@ -681,6 +741,7 @@
         </div>
         @endforelse
     </div>
+    @endif
 
     {{-- Product Picker Modal --}}
     @if($productPickerOpen)

@@ -349,7 +349,7 @@ Activity History is retained for three months by default. Reporting keeps indepe
 |---|---|
 | `special_order_codes` | Standalone rules for codes such as NO OFFER. Matched by normalized code in application logic; no FK to project lines. |
 | `app_settings` | Standalone key/JSON-value settings, including the Salesforce push switch, scheduled maintenance and last catalogue import time. |
-| `salesforce_customer_defaults` | Local Cover 1–3 and direction defaults keyed uniquely by the case-sensitive Salesforce Account ID. It has no local customer FK; the Salesforce Account remains external. Defaults are 5% for each Cover and `added` for the direction when no stored override exists. |
+| `salesforce_customer_defaults` | Local Cover 1–3 and direction defaults keyed uniquely by the case-sensitive Salesforce Account ID. It has no local customer FK; the Salesforce Account remains external. The application fallback when no saved values exist is 5%, 5%, 0% and `added`; existing saved values are preserved. The database columns retain two-decimal storage. |
 | `activity_log_archives` | Legacy compatibility storage. Its original-log, user and project IDs are not constrained FKs. No ongoing archive flow. |
 | `sessions` | Laravel sessions; nullable indexed `user_id` is not a constrained FK. |
 | `password_reset_tokens` | Reset tokens keyed by email; no constrained FK to users. |

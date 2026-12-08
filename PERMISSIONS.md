@@ -216,6 +216,8 @@ User-triggered Quote, Schedule, shared-datasheet, and Document Pack PDF generati
 
 `pricing.view` is the global switch for price visibility.
 
+The project page's Pricing mode requires `pricing.view`. It groups the viewed revision's lines by SKU without changing areas or quantities; blank codes stay separate. Price changes require both `pricing.update` and `projects.update-lines`, and follow the same project edit lock and approved-revision restrictions as ordinary line edits. The server checks permissions and scopes every affected line to the current project and viewed revision. Different existing prices are shown as Mixed until the user enters a replacement.
+
 If a user does not have `pricing.view`:
 
 - Hide price columns and project totals.
