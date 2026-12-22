@@ -2,6 +2,14 @@
 
 ## 0.2.26 - 2026-12-22
 
+Version: `0.2.26`
+
+Changes included:
+
+- `dc3a626` Verify manifest against assembled release
+
+## 0.2.26 - 2026-12-22
+
 Version: `0.2.25` -> `0.2.26`
 
 Changes included:
