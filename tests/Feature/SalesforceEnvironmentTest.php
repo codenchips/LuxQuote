@@ -71,6 +71,7 @@ class SalesforceEnvironmentTest extends TestCase
 
     public function test_sandbox_uses_its_own_credentials_and_does_not_fall_back_to_live_calendar(): void
     {
+        config(['services.salesforce.sandbox.visits_calendar_id' => null]);
         app(SalesforceEnvironment::class)->set('sandbox');
         $this->assertNull(app(SalesforceEnvironment::class)->get('visits_calendar_id'));
         Http::fake(fn (Request $request) => str_contains($request->url(), '/services/oauth2/token')
