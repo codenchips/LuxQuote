@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.25 - 2026-12-22
+
+Version: `0.2.24` -> `0.2.25`
+
+Changes included:
+
+- `5efa47f` Docs
+- `958f9ca` update for cloudways testing endpoints
+- `f3efc6b` cover fixes - defaults
+- `1c7eee7` Pricing mode
+- `af15213` Table formatting
+- `fad6f41` cover changes apply to existing lines. pdf padding removed to avoid blank pages. No offer now appears on PDF Bugfixes
+- `5ff231b` Set up GitHub deployments for Cloudways
+
 ## Unreleased
 
 - Customer Cover suggestions now fall back to 5%, 5%, 0% with Added direction when no customer-specific values have been saved. Existing saved defaults remain unchanged.
