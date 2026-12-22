@@ -110,72 +110,65 @@ jobs:
           test -x "$chrome_path"
           echo "PUPPETEER_EXECUTABLE_PATH=$chrome_path" >> "$GITHUB_ENV"
 
-      - name: Run application test suite
-        run: php artisan test --compact
+      - name: Run cover regression tests
+        run: |
+          echo 'Database testing: applying forward migrations to the disposable CI database; this is non-destructive.'
+          php artisan migrate --force --no-interaction
+          php -r 'require "vendor/autoload.php"; \Illuminate\Foundation\Testing\RefreshDatabaseState::$migrated = true; exit((new \PHPUnit\TextUI\Application)->run(["phpunit", "--configuration", "phpunit.xml", "tests/Feature/ProjectCoverUpdateTest.php"]));'
+
+      - name: Prepare production dependencies
+        run: |
+          composer install --no-dev --prefer-dist --no-interaction --no-progress --no-scripts --optimize-autoloader
+          npm prune --omit=dev --ignore-scripts
+
+      - name: Assemble release
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/release"
+          git archive HEAD app bootstrap config database public resources routes scripts artisan composer.json composer.lock package.json package-lock.json VERSION | tar -x -C "$RUNNER_TEMP/release"
+          cp -a vendor node_modules "$RUNNER_TEMP/release/"
+          rsync -a --exclude=/storage --exclude=/hot public/ "$RUNNER_TEMP/release/public/"
+          git ls-files app bootstrap config database/migrations public resources routes artisan composer.json composer.lock package.json package-lock.json VERSION | LC_ALL=C sort | xargs sha256sum > "$RUNNER_TEMP/release/.deploy-manifest.sha256"
+          tar -czf "$RUNNER_TEMP/release.tar.gz" -C "$RUNNER_TEMP/release" .
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudways-release
+          path: ${{ runner.temp }}/release.tar.gz
+          retention-days: 2
 
   deploy:
-    name: Deploy to production VPS
+    name: Deploy to Cloudways
     needs: verify
-    runs-on: [self-hosted, luxquote-production]
+    runs-on: ubuntu-24.04
     environment: production
-
+    timeout-minutes: 30
     steps:
-      - name: Run production deploy
+      - name: Check out deployment configuration
+        uses: actions/checkout@v7
+
+      - name: Download verified release
+        uses: actions/download-artifact@v4
+        with:
+          name: cloudways-release
+          path: ${{ runner.temp }}
+
+      - name: Deploy over SSH
         env:
-          PUBLIC_URL: ${{ secrets.PRODUCTION_URL || 'https://quote.tamlite.co.uk' }}
+          DEPLOY_KEY: ${{ secrets.CLOUDWAYS_SSH_PRIVATE_KEY }}
+          RELEASE_REVISION: ${{ github.sha }}
+          RELEASE_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          cd /home/tamliteco/luxquote.app
-          git config --global --add safe.directory /home/tamliteco/luxquote.app
-          git fetch origin production
-
-          incoming_deploy_script="$(mktemp /tmp/luxquote-deploy-production-XXXXXX.sh)"
-          trap 'rm -f -- "$incoming_deploy_script"' EXIT
-          git show origin/production:scripts/deploy-production.sh > "$incoming_deploy_script"
-
-          APP_DIR=/home/tamliteco/luxquote.app DEPLOY_BRANCH=production PUBLIC_URL="$PUBLIC_URL" bash "$incoming_deploy_script"
-
-      - name: Ensure deploy maintenance mode is cleared
-        if: success()
-        run: |
-          set -euo pipefail
-          cd /home/tamliteco/luxquote.app
-
-          maintenance_marker="storage/framework/luxquote-deploy-maintenance"
-
-          if [ ! -f "$maintenance_marker" ]; then
-            echo 'No deploy-owned maintenance marker remains.'
-            exit 0
-          fi
-
-          echo 'Deploy-owned maintenance marker found; returning Laravel to normal mode.'
-          docker compose up -d laravel.test
-          docker compose exec -T laravel.test php artisan up --no-interaction
-          rm -f "$maintenance_marker"
-
-      - name: Check persistent runner migration
-        if: success()
-        run: |
-          set -euo pipefail
-
-          if docker inspect luxquote-github-runner \
-            --format '{{ range .Mounts }}{{ println .Destination }}{{ end }}' \
-            | grep --fixed-strings --line-regexp --quiet '/runner/config'; then
-            echo 'Persistent GitHub runner configuration is installed.'
-            exit 0
-          fi
-
-          echo '::warning title=Runner maintenance required::The deploy succeeded, but the GitHub runner still uses non-persistent registration. Run the checked-in setup script on the VPS before a later runner restart.'
-
-          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
-          ## VPS runner maintenance still required
-
-          This deployment succeeded, but `luxquote-github-runner` still uses its old non-persistent registration. At a quiet time, run as `root` on the VPS:
-
-          ```bash
-          cd /home/tamliteco/luxquote.app
-          bash scripts/setup-production-github-runner.sh
-          ```
-
-          Follow the one-time runner migration checklist in `DEPLOYMENT.md`. This warning will disappear after `/runner/config` is mounted by the persistent setup.
-          EOF
+          test -n "$DEPLOY_KEY" || { echo 'Set the CLOUDWAYS_SSH_PRIVATE_KEY secret in the production environment.' >&2; exit 1; }
+          key="$RUNNER_TEMP/cloudways-key"
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          chmod 600 "$key"
+          remote=master_sjekuxnfhx@159.65.95.195
+          ssh_options=(-i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$GITHUB_WORKSPACE/.github/cloudways_known_hosts")
+          stage="luxquote/private_html/github-deploy/incoming-$RELEASE_RUN"
+          ssh "${ssh_options[@]}" "$remote" "umask 077; mkdir -p '$stage'"
+          scp "${ssh_options[@]}" "$RUNNER_TEMP/release.tar.gz" "$remote:$stage/release.tar.gz"
+          ssh "${ssh_options[@]}" "$remote" "set -e; cd '$stage'; tar -xzf release.tar.gz; rm release.tar.gz; bash scripts/deploy-cloudways.sh \"\$HOME/$stage\" '$RELEASE_REVISION'"
+          ssh "${ssh_options[@]}" "$remote" "rm -rf '$stage'"

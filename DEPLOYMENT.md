@@ -1,5 +1,16 @@
 # Production Deployment
 
+## Current Cloudways deployment
+
+Production now runs directly on Cloudways at `~/luxquote/public_html` as `master_sjekuxnfhx@159.65.95.195`, using `/usr/bin/php8.5`. The database is `bhgsbsqfmx`; never run a destructive database command without explicit authorization. The sections below describing cPanel and Docker are historical and do not apply to the current host.
+
+From a clean, synchronized `main` checkout, `./deploy-production` fast-forwards and pushes `production`. GitHub Actions builds the release and deploys over SSH. Add the deployment public key to the Cloudways SSH key manager and put its private key in the GitHub `production` environment secret `CLOUDWAYS_SSH_PRIVATE_KEY`. The SSH host key is pinned in `.github/cloudways_known_hosts`.
+
+The deploy checks managed source files against the live baseline, stops if files were changed directly or removed from the release, and stops for any pending database migration. Review and separately authorize any non-destructive forward migration before retrying the workflow. The release preserves `.env`, storage, uploads, existing database, and server-only files; it backs up overwritten files in `~/luxquote/private_html/github-deploy/backups`. It waits for the PDF worker to finish using its existing lock. Cloudways cron starts the worker again after deployment. If deployment fails after files change, maintenance mode remains enabled for investigation.
+
+## Historical cPanel / Docker deployment
+
+
 This app is deployed to a Linux VPS managed through cPanel / WHM.
 
 ## Production Architecture

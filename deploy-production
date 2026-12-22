@@ -123,7 +123,7 @@ if [ "$current_branch" != "main" ]; then
     exit 1
 fi
 
-if ! git diff --quiet || ! git diff --cached --quiet; then
+if [ -n "$(git status --porcelain)" ]; then
     echo "Deploy aborted: working tree has uncommitted changes."
     git status --short
     exit 1
@@ -135,7 +135,17 @@ if [ ! -f "$version_file" ]; then
 fi
 
 echo "Fetching production baseline..."
-git fetch origin production
+git fetch origin main production
+
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+    echo "Deploy aborted: local main must match origin/main." >&2
+    exit 1
+fi
+
+if ! git merge-base --is-ancestor origin/production HEAD; then
+    echo "Deploy aborted: production cannot be fast-forwarded to main." >&2
+    exit 1
+fi
 
 current_version="$(tr -d '[:space:]' < "$version_file")"
 next_version="$(bump_version "$current_version" "$version_bump")"

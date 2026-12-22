@@ -49,11 +49,11 @@ vendor/bin/sail stop
 
 ## Production Deployment
 
-Production runs on a cPanel / WHM VPS inside Docker Compose / Laravel Sail containers. Do not run bare PHP, Artisan, Composer, or npm commands on the host server; execute them through Docker Compose against the `laravel.test` container.
+Production runs directly on Cloudways, with PHP 8.5 and a cron-managed PDF queue worker.
 
-From a clean local `main` checkout, `./deploy-production` updates the version and pushes `production`, triggering GitHub verification and, on success, the VPS deploy. It is a release action, not a read-only check; do not run the helper from the VPS checkout. The current production version and pending migrations must be checked at deployment time.
+From a clean local `main` checkout, `./deploy-production` updates the version and pushes `production`, triggering GitHub verification and, on success, the Cloudways deploy. It is a release action, not a read-only check; do not run the helper on the server. The current production version and pending migrations must be checked at deployment time.
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for the production command map, reverse proxy notes, database restore workflow, and PDF/Puppeteer requirements.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the Cloudways setup, production safeguards, and PDF worker requirements.
 
 ## Frontend Assets (CSS / JS)
 
@@ -103,4 +103,4 @@ vendor/bin/sail artisan test --compact --filter=testName
 | Fix code style | `vendor/bin/sail bin pint --dirty` |
 | Tinker | `vendor/bin/sail artisan tinker` |
 
-Never use `migrate:fresh`, `migrate:refresh`, `db:wipe`, or a database restore against an existing environment unless destruction/restoration of that exact database has been explicitly authorised. Production deploys use forward-only `docker compose exec laravel.test php artisan migrate --force`.
+Never use `migrate:fresh`, `migrate:refresh`, `db:wipe`, or a database restore against an existing environment unless destruction/restoration of that exact database has been explicitly authorised. Production deploys stop for pending migrations; after review, only explicitly approved forward migrations may be applied.
