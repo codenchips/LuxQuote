@@ -128,7 +128,8 @@ jobs:
           git archive HEAD app bootstrap config database public resources routes scripts artisan composer.json composer.lock package.json package-lock.json VERSION | tar -x -C "$RUNNER_TEMP/release"
           cp -a vendor node_modules "$RUNNER_TEMP/release/"
           rsync -a --exclude=/storage --exclude=/hot public/ "$RUNNER_TEMP/release/public/"
-          git ls-files app bootstrap config database/migrations public resources routes artisan composer.json composer.lock package.json package-lock.json VERSION | LC_ALL=C sort | xargs sha256sum > "$RUNNER_TEMP/release/.deploy-manifest.sha256"
+          git ls-files app bootstrap config database/migrations public resources routes artisan composer.json composer.lock package.json package-lock.json VERSION | LC_ALL=C sort > "$RUNNER_TEMP/release-files"
+          (cd "$RUNNER_TEMP/release" && xargs sha256sum < "$RUNNER_TEMP/release-files" > .deploy-manifest.sha256)
           tar -czf "$RUNNER_TEMP/release.tar.gz" -C "$RUNNER_TEMP/release" .
 
       - name: Upload release artifact
