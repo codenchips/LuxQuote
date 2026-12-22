@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.26 - 2026-12-22
+
+Version: `0.2.25` -> `0.2.26`
+
+Changes included:
+
+- `2c9abd6` Update vulnerable Composer dependencies
+
 ## 0.2.25 - 2026-12-22
 
 Version: `0.2.24` -> `0.2.25`
