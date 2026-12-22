@@ -12,6 +12,7 @@ use App\Models\ProjectArea;
 use App\Models\ProjectRevision;
 use App\Models\Team;
 use App\Services\ArchivedProjectDeletionService;
+use App\Services\ProjectCoverUpdater;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
@@ -233,7 +234,7 @@ class ProjectsTable
             ])
             ->persistFiltersInSession()
             ->actions([
-                EditAction::make('editProject')
+                ProjectCoverUpdater::configureConfirmation(EditAction::make('editProject'))
                     ->label('Details')
                     ->icon('heroicon-o-pencil')
                     ->iconButton()
@@ -245,10 +246,10 @@ class ProjectsTable
                         && (auth()->user()?->can('projects.update-details') ?? false))
                     ->modalSubmitAction(fn (Action $action, Project $record): Action|false => ProjectForm::projectDetailsAreReadOnly($record) ? false : $action)
                     ->modalCancelActionLabel(fn (Project $record): string => ProjectForm::projectDetailsAreReadOnly($record) ? 'Close' : 'Cancel')
-                    ->using(function (Project $record, array $data): void {
+                    ->using(function (Project $record, array $data, array $arguments): void {
                         abort_if(ProjectForm::projectDetailsAreReadOnly($record), 403, 'Approved revisions are locked against editing.');
 
-                        $record->update(ProjectForm::normaliseVisibilityData($data, $record));
+                        app(ProjectCoverUpdater::class)->save($record, $data, (bool) ($arguments['cover_confirmed'] ?? false), (bool) ($arguments['include_cover_overrides'] ?? false));
                     }),
 
                 Action::make('deleteArchived')

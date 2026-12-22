@@ -14,6 +14,8 @@ use Throwable;
 
 class SalesforceProjectRefreshService
 {
+    public const COVER_FIELDS = ['has_cover', 'cover_direction', 'cover_1', 'cover_2', 'cover_3'];
+
     public function __construct(
         private readonly SalesforceService $salesforce,
         private readonly ProjectNameFormatter $projectNameFormatter,
@@ -61,6 +63,7 @@ class SalesforceProjectRefreshService
         Cache::put('salesforce-project-refresh:'.$token, [
             'project_id' => $project->getKey(),
             'salesforce_id' => $project->salesforce_id,
+            'salesforce_environment' => app(SalesforceEnvironment::class)->current(),
             'user_id' => auth()->id(),
             'attributes' => $attributes,
             'original' => $project->only(array_keys($attributes)),
@@ -78,7 +81,7 @@ class SalesforceProjectRefreshService
      * @param  array<int, string>  $selectedFields
      * @return array{success: bool, message: string, attributes?: array<string, mixed>}
      */
-    public function refresh(Project $project, string $token, array $selectedFields): array
+    public function refresh(Project $project, string $token, array $selectedFields, bool $applyCoverToLines = false): array
     {
         $this->authorizeRefresh($project);
         $preview = $this->storedPreview($project, $token);
@@ -94,6 +97,10 @@ class SalesforceProjectRefreshService
         }
 
         $attributes = Arr::only($available, $selectedFields);
+
+        if (array_intersect(array_keys($attributes), self::COVER_FIELDS) !== [] && ! $applyCoverToLines) {
+            return ['success' => false, 'message' => 'Confirm whether to refresh cover values before applying them.'];
+        }
 
         if (Validator::make($attributes, ['reference_number' => ['sometimes', 'alpha_dash:ascii']])->fails()) {
             return [
@@ -127,7 +134,14 @@ class SalesforceProjectRefreshService
                         }
                     }
 
-                    return $lockedProject->update($attributes);
+                    $coverChanged = ProjectCoverUpdater::hasCoverChanged($lockedProject, $attributes);
+                    $saved = $lockedProject->update($attributes);
+
+                    if ($saved && $coverChanged) {
+                        app(ProjectCoverUpdater::class)->applyToLines($lockedProject);
+                    }
+
+                    return $saved;
                 });
 
                 if (! $saved) {
@@ -279,6 +293,7 @@ class SalesforceProjectRefreshService
         if (! is_array($preview)
             || ($preview['project_id'] ?? null) !== $project->getKey()
             || ($preview['salesforce_id'] ?? null) !== $project->salesforce_id
+            || ($preview['salesforce_environment'] ?? 'live') !== app(SalesforceEnvironment::class)->current()
             || ($preview['user_id'] ?? null) !== auth()->id()) {
             return null;
         }

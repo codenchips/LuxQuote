@@ -28,10 +28,13 @@ class PdfPreparedDownloadTest extends TestCase
             'filename' => 'Lighting-Schedule-20930-R1.pdf',
         ], $user->id);
 
+        $this->assertSame(route('pdf.downloads.show', ['token' => $download['token']]), $download['url']);
+
         $this->actingAs($user)
             ->get($download['url'])
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertHeader('Content-Disposition', 'inline; filename="Lighting-Schedule-20930-R1.pdf"');
 
         $this->actingAs($user)

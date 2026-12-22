@@ -46,16 +46,16 @@ class SalesforceService
 
     private function request(bool $retryTransientFailures = true): PendingRequest
     {
-        $request = Http::timeout(max(1, (int) config('services.salesforce.timeout', 30)))
-            ->connectTimeout(max(1, (int) config('services.salesforce.connect_timeout', 5)));
+        $request = Http::timeout(max(1, (int) app(SalesforceEnvironment::class)->get('timeout', 30)))
+            ->connectTimeout(max(1, (int) app(SalesforceEnvironment::class)->get('connect_timeout', 5)));
 
         if (! $retryTransientFailures) {
             return $request;
         }
 
         return $request->retry(
-            max(1, (int) config('services.salesforce.retry_attempts', 3)),
-            max(0, (int) config('services.salesforce.retry_delay_ms', 250)),
+            max(1, (int) app(SalesforceEnvironment::class)->get('retry_attempts', 3)),
+            max(0, (int) app(SalesforceEnvironment::class)->get('retry_delay_ms', 250)),
             static fn (Throwable $exception): bool => $exception instanceof ConnectionException
                 || ($exception instanceof RequestException && in_array($exception->response->status(), [408, 429], true))
                 || ($exception instanceof RequestException && $exception->response->serverError()),
@@ -70,7 +70,7 @@ class SalesforceService
      */
     private function authenticate(): ?array
     {
-        return match ((string) config('services.salesforce.auth_method', self::AUTH_METHOD_CLIENT_CREDENTIALS)) {
+        return match ((string) app(SalesforceEnvironment::class)->get('auth_method', self::AUTH_METHOD_CLIENT_CREDENTIALS)) {
             self::AUTH_METHOD_JWT_BEARER, 'jwt' => $this->authenticateWithJwtBearer(),
             default => $this->authenticateWithClientCredentials(),
         };
@@ -83,11 +83,11 @@ class SalesforceService
      */
     private function authenticateWithClientCredentials(): ?array
     {
-        $baseUrl = rtrim((string) config('services.salesforce.url', ''), '/');
+        $baseUrl = rtrim((string) app(SalesforceEnvironment::class)->get('url', ''), '/');
         $tokenUrl = $this->tokenUrl($baseUrl);
         $cacheKey = $this->authCacheKey($tokenUrl, [
             self::AUTH_METHOD_CLIENT_CREDENTIALS,
-            (string) config('services.salesforce.client_id'),
+            (string) app(SalesforceEnvironment::class)->get('client_id'),
         ]);
 
         $cached = Cache::get($cacheKey);
@@ -102,8 +102,8 @@ class SalesforceService
         try {
             $response = $this->request()->asForm()->post($tokenUrl, [
                 'grant_type' => 'client_credentials',
-                'client_id' => config('services.salesforce.client_id'),
-                'client_secret' => config('services.salesforce.client_secret'),
+                'client_id' => app(SalesforceEnvironment::class)->get('client_id'),
+                'client_secret' => app(SalesforceEnvironment::class)->get('client_secret'),
             ]);
         } catch (Throwable $exception) {
             Log::error('Salesforce authentication request failed', [
@@ -145,8 +145,8 @@ class SalesforceService
      */
     private function authenticateWithJwtBearer(): ?array
     {
-        $clientId = (string) config('services.salesforce.client_id');
-        $subject = (string) config('services.salesforce.jwt_subject');
+        $clientId = (string) app(SalesforceEnvironment::class)->get('client_id');
+        $subject = (string) app(SalesforceEnvironment::class)->get('jwt_subject');
         $audience = $this->jwtAudience();
         $privateKey = $this->jwtPrivateKey();
 
@@ -237,10 +237,10 @@ class SalesforceService
 
     private function jwtAudience(): string
     {
-        $audience = (string) config('services.salesforce.jwt_audience', '');
+        $audience = (string) app(SalesforceEnvironment::class)->get('jwt_audience', '');
 
         if (blank($audience)) {
-            $audience = (string) config('services.salesforce.url', '');
+            $audience = (string) app(SalesforceEnvironment::class)->get('url', '');
         }
 
         return $this->normaliseSalesforceBaseUrl($audience);
@@ -269,7 +269,7 @@ class SalesforceService
 
     private function jwtPrivateKey(): ?string
     {
-        $path = (string) config('services.salesforce.jwt_private_key_path', '');
+        $path = (string) app(SalesforceEnvironment::class)->get('jwt_private_key_path', '');
 
         if (filled($path)) {
             $resolvedPath = str_starts_with($path, '/') ? $path : base_path($path);
@@ -286,7 +286,7 @@ class SalesforceService
             return $contents;
         }
 
-        $privateKey = (string) config('services.salesforce.jwt_private_key', '');
+        $privateKey = (string) app(SalesforceEnvironment::class)->get('jwt_private_key', '');
 
         if (blank($privateKey)) {
             return null;
@@ -1726,8 +1726,8 @@ class SalesforceService
     {
         $cacheKey = 'salesforce.event-describe.'.hash('sha256', implode('|', [
             $auth['instanceUrl'],
-            (string) config('services.salesforce.client_id'),
-            (string) config('services.salesforce.jwt_subject'),
+            (string) app(SalesforceEnvironment::class)->get('client_id'),
+            (string) app(SalesforceEnvironment::class)->get('jwt_subject'),
         ]));
         $cached = Cache::get($cacheKey);
 

@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Models\ActivityLog;
+use App\Services\SalesforceEnvironment;
 use App\Services\SalesforceService;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
@@ -48,7 +49,7 @@ class CalendarWidget extends FullCalendarWidget
         abort_unless(auth()->user()?->can('calendar.view'), 403);
 
         try {
-            $calendarId = (string) config('services.salesforce.visits_calendar_id');
+            $calendarId = (string) app(SalesforceEnvironment::class)->get('visits_calendar_id');
             $from = CarbonImmutable::parse($info['start'])->utc()->format('Y-m-d\TH:i:s\Z');
             $to = CarbonImmutable::parse($info['end'])->utc()->format('Y-m-d\TH:i:s\Z');
             $response = app(SalesforceService::class)->fetchCalendarBookings($calendarId, $from, $to, 200);
@@ -266,7 +267,7 @@ class CalendarWidget extends FullCalendarWidget
 
                 try {
                     $result = app(SalesforceService::class)->createCalendarBooking(
-                        (string) config('services.salesforce.visits_calendar_id'),
+                        (string) app(SalesforceEnvironment::class)->get('visits_calendar_id'),
                         $payload,
                     );
                 } catch (Throwable $exception) {
@@ -353,7 +354,7 @@ class CalendarWidget extends FullCalendarWidget
 
                 try {
                     $result = app(SalesforceService::class)->updateCalendarBooking(
-                        (string) config('services.salesforce.visits_calendar_id'),
+                        (string) app(SalesforceEnvironment::class)->get('visits_calendar_id'),
                         $eventId,
                         $payload,
                     );
@@ -424,7 +425,7 @@ class CalendarWidget extends FullCalendarWidget
 
                         try {
                             $result = app(SalesforceService::class)->deleteCalendarBooking(
-                                (string) config('services.salesforce.visits_calendar_id'),
+                                (string) app(SalesforceEnvironment::class)->get('visits_calendar_id'),
                                 $eventId,
                             );
                         } catch (Throwable $exception) {
@@ -754,8 +755,8 @@ class CalendarWidget extends FullCalendarWidget
                 'user_email_snapshot' => auth()->user()?->email ?? '',
                 'project_name_snapshot' => null,
                 'payload' => [
-                    'calendar_id' => (string) config('services.salesforce.visits_calendar_id'),
-                    'calendar_name' => (string) config('services.salesforce.visits_calendar_name', 'Visits'),
+                    'calendar_id' => (string) app(SalesforceEnvironment::class)->get('visits_calendar_id'),
+                    'calendar_name' => (string) app(SalesforceEnvironment::class)->get('visits_calendar_name', 'Visits'),
                     ...$event,
                 ],
             ]);

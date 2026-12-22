@@ -8,6 +8,7 @@ use App\Models\DocumentPack;
 use App\Models\PdfGeneration;
 use App\Services\DocumentPackPdfService;
 use App\Services\PdfDownloadUrlService;
+use App\Services\SalesforceEnvironment;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\JsonResponse;
@@ -32,9 +33,12 @@ class GeneratePdf implements ShouldQueue
 
     public bool $failOnTimeout = false;
 
+    public string $salesforceEnvironment = 'live';
+
     public function __construct(public int $pdfGenerationId)
     {
         $this->timeout = max(60, (int) config('pdf-generation.job_timeout_seconds', 900));
+        $this->salesforceEnvironment = app(SalesforceEnvironment::class)->current();
     }
 
     /** @return array<int, int> */
@@ -59,6 +63,12 @@ class GeneratePdf implements ShouldQueue
 
         if ($generation->user === null || $generation->project === null) {
             throw new RuntimeException('The user or project for this PDF no longer exists.');
+        }
+
+        if ($this->salesforceEnvironment !== app(SalesforceEnvironment::class)->current()) {
+            $this->recordFailure(new RuntimeException('The Salesforce environment changed while this PDF was queued. Please retry.'));
+
+            return;
         }
 
         $generation->update([

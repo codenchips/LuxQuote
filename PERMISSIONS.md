@@ -239,6 +239,8 @@ For Cover-enabled projects, Pricing mode displays Cover 1–3 in separate column
 
 Cover controls and calculations are active only when `projects.has_cover` is true. Enabling Cover on a project defaults Cover 1, Cover 2, and Cover 3 to `5.00`, `5.00`, and `0.00`. Blank line-level Cover values inherit the project Cover defaults. Validation should only flag Cover when the effective line values differ from the project defaults, and it must not emit Cover issues for projects without Cover enabled.
 
+When Project Details changes Cover and the active revision has lines, users must confirm before saving and can choose to keep or overwrite line Cover overrides. A nonblank line value that differs from the previous project value is treated as an override; values equal to the previous default cannot be identified as manually entered. Keeping overrides preserves those individual values while updating the other Cover fields. With Cover turned off, retained overrides remain stored but do not affect prices; other line Cover values are cleared. Cancelling leaves the project and lines unchanged. The change invalidates revision validation and keeps approved revisions locked. The Salesforce details refresh separately asks whether to refresh Cover: No preserves it while applying the other selected fields, and Yes applies Salesforce Cover to the active revision's lines, including overrides. These operations retain the existing `projects.update-details`, `pricing.view`, and `cover.update` checks.
+
 For Cover-enabled projects, Net is always the lower amount and Total is always the higher amount, regardless of Cover Direction. With deducted Cover, the stored `project_lines.unit_price` is Total; with added Cover, it is Net. All price-visible schedule, validation, PDF, CSV, and project-total displays must derive their labelled Net/Total values through the `ProjectLine` Cover calculation methods.
 
 Project currency is display-only. The `projects.currency` value changes whether price-visible screens and PDFs display `£` or `€`; it does not convert stored numeric prices, run exchange-rate maths, or change Salesforce Amount payload values. Currency controls are still price-related UI, so they follow `pricing.view` visibility and project-detail edit guards rather than having a separate permission.
@@ -250,6 +252,8 @@ Revision comparison is read-only and follows `validation.view`; it does not intr
 ## Salesforce Push Control
 
 The administrator-only Tools page contains the global persistent Salesforce push switch.
+
+The Tools page also allows administrators to switch the global Salesforce environment between Live and Sandbox. The default is Live. Both the page and the switch enforce administrator access server-side; Sandbox must be configured separately, and the selection applies to all users and background jobs.
 
 Tools also allows administrators to schedule or cancel a future maintenance notice, download a MySQL database dump, and import a trusted complete SQL dump. The page, state-changing methods, and both database routes enforce the administrator check. Import requires the exact database name to be typed, blocks while requests, jobs or scheduled tasks are running, and takes a private pre-import backup before executing SQL. It supports only dumps containing the current set of tables and rejects dumps with pending migrations after restore. A failure after SQL starts leaves maintenance mode enabled for operator recovery. Database dumps include sensitive records but do not contain uploaded files. SQL can execute database commands, so administrators must import only trusted files. The scheduled end time is an estimate: access is restored only after the deployment completes successfully. Once the start time arrives, authenticated sessions are invalidated on their next request, including sessions that return after the deployment.
 
@@ -279,7 +283,7 @@ The **Specials** page is controlled by `specials.manage`. Special order codes ar
 
 Each special order code defines the canonical code and description to use on project lines, whether the line requires validation approval, whether it appears on Schedule PDFs, and whether it appears on Quote PDFs.
 
-The initial special is `NO OFFER`, which is matched case-insensitively with or without spaces. It uses the description "No equivalent Tamlite offering available.", does not require approval, appears on schedules, and is excluded from quotes.
+The initial special is `NO OFFER`, which is matched case-insensitively with or without spaces. It uses the description "No equivalent Tamlite offering available.", does not require approval, and appears on schedules and quotes by default.
 
 ## Resources
 

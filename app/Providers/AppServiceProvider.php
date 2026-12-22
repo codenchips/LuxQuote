@@ -17,6 +17,7 @@ use App\Observers\ProjectObserver;
 use App\Observers\SpecialOrderCodeObserver;
 use App\Observers\UserObserver;
 use App\Services\DatabaseImportLock;
+use App\Services\SalesforceEnvironment;
 use App\Services\SalesforceService;
 use App\Services\ScheduledMaintenance;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse as LoginResponseContract;
@@ -45,6 +46,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(LoginResponseContract::class, LoginResponse::class);
         $this->app->singleton(SalesforceService::class);
+        $this->app->scoped(SalesforceEnvironment::class);
     }
 
     /**

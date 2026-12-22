@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Services\SalesforceEnvironment;
 use App\Services\SalesforcePushControl;
 use App\Services\ScheduledMaintenance;
 use Filament\Notifications\Notification;
@@ -15,6 +16,8 @@ class Tools extends Page
     protected string $view = 'filament.pages.tools';
 
     public bool $salesforcePushDisabled = false;
+
+    public string $salesforceEnvironment = 'live';
 
     public string $maintenanceStart = '';
 
@@ -32,6 +35,7 @@ class Tools extends Page
         abort_unless(static::canAccess(), 403);
 
         $this->salesforcePushDisabled = app(SalesforcePushControl::class)->disabled();
+        $this->salesforceEnvironment = app(SalesforceEnvironment::class)->current();
         $settings = app(ScheduledMaintenance::class)->settings();
         $this->maintenanceScheduled = (bool) ($settings['enabled'] ?? false);
         $this->maintenanceStart = isset($settings['start']) ? Carbon::parse($settings['start'])->timezone(config('app.timezone'))->format('Y-m-d\TH:i') : '';
@@ -78,5 +82,22 @@ class Tools extends Page
         $pushControl = app(SalesforcePushControl::class);
         $pushControl->setDisabled(! $pushControl->disabled());
         $this->salesforcePushDisabled = $pushControl->disabled();
+    }
+
+    public function toggleSalesforceEnvironment(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $environment = app(SalesforceEnvironment::class);
+        $mode = $environment->current() === 'live' ? 'sandbox' : 'live';
+
+        if ($mode === 'sandbox' && ! $environment->sandboxConfigured()) {
+            Notification::make()->title('Salesforce Sandbox is not configured')->danger()->send();
+
+            return;
+        }
+
+        $environment->set($mode);
+        $this->salesforceEnvironment = $environment->current();
     }
 }

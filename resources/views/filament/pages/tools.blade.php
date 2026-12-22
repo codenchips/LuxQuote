@@ -1,8 +1,19 @@
 <x-filament-panels::page>
+    <div class="flex flex-wrap items-center gap-3">
     @include('filament.pages.actions.salesforce-push-control', [
         'canManageSalesforcePush' => true,
         'salesforcePushDisabled' => $salesforcePushDisabled,
     ])
+    <div class="flex items-center gap-3 rounded-lg border border-gray-800 bg-gray-900/60 px-4 py-3">
+        <div class="text-right">
+            <div class="text-sm font-semibold text-white">Salesforce environment</div>
+            <div class="text-xs text-gray-400">{{ $salesforceEnvironment === 'sandbox' ? 'Sandbox' : 'Live' }}</div>
+        </div>
+        <button type="button" role="switch" aria-label="Salesforce Sandbox" aria-checked="{{ $salesforceEnvironment === 'sandbox' ? 'true' : 'false' }}" wire:click="toggleSalesforceEnvironment" wire:confirm="Change Salesforce for all users? In-progress operations can finish in their original environment. Queued PDFs may need to be retried." @class(['relative inline-flex h-7 w-12 items-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-warning-500 focus:ring-offset-2 focus:ring-offset-gray-950', 'bg-amber-600' => $salesforceEnvironment === 'sandbox', 'bg-emerald-600' => $salesforceEnvironment === 'live'])>
+            <span @class(['inline-block h-5 w-5 rounded-full bg-white shadow transition', 'translate-x-6' => $salesforceEnvironment === 'sandbox', 'translate-x-1' => $salesforceEnvironment === 'live'])></span>
+        </button>
+    </div>
+    </div>
     <section class="rounded-lg border border-gray-700 p-5 space-y-4">
         <h2 class="text-lg font-semibold">Scheduled maintenance</h2>
         <p class="text-sm text-gray-400">Users will be signed out at the start. Access resumes at the return time or after a successful deployment, whichever comes first.</p>

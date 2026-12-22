@@ -124,7 +124,7 @@
 
         /* ── Main content (padded to clear fixed header + footer) ────────── */
         .content-wrap {
-            padding: 4mm 14mm 5mm;
+            padding: 4mm 14mm 0;
         }
 
         /* ── Project info box ────────────────────────────────────────────── */

@@ -88,7 +88,6 @@ class PdfDownloadUrlService
         return [
             'url' => route('pdf.downloads.show', [
                 'token' => $zipToken,
-                'filename' => $filename,
             ]),
             'filename' => $filename,
             'token' => $zipToken,
@@ -152,7 +151,6 @@ class PdfDownloadUrlService
         return [
             'url' => route('pdf.downloads.show', [
                 'token' => $token,
-                'filename' => $filename,
             ]),
             'filename' => $filename,
             'token' => $token,
@@ -177,11 +175,16 @@ class PdfDownloadUrlService
 
         abort_unless(is_file($path), 404);
 
-        return response()
+        $response = response()
             ->file($path, [
                 'Content-Type' => $mimeType,
                 'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
             ]);
+
+        $response->setPrivate();
+        $response->headers->addCacheControlDirective('no-store');
+
+        return $response;
     }
 
     private function cacheKey(string $token): string

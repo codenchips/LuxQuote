@@ -36,6 +36,18 @@ return [
     ],
 
     'salesforce' => [
+        'sandbox' => [
+            'auth_method' => env('SALESFORCE_SANDBOX_AUTH_METHOD', 'client_credentials'),
+            'client_id' => env('SALESFORCE_SANDBOX_API_KEY'),
+            'client_secret' => env('SALESFORCE_SANDBOX_CONSUMER_SECRET'),
+            'url' => env('SALESFORCE_SANDBOX_BASE_URL'),
+            'jwt_subject' => env('SALESFORCE_SANDBOX_JWT_SUBJECT'),
+            'jwt_audience' => env('SALESFORCE_SANDBOX_JWT_AUDIENCE'),
+            'jwt_private_key' => env('SALESFORCE_SANDBOX_JWT_PRIVATE_KEY'),
+            'jwt_private_key_path' => env('SALESFORCE_SANDBOX_JWT_PRIVATE_KEY_PATH'),
+            'visits_calendar_id' => env('SALESFORCE_SANDBOX_VISITS_CALENDAR_ID'),
+            'visits_calendar_name' => env('SALESFORCE_SANDBOX_VISITS_CALENDAR_NAME', 'Visits'),
+        ],
         'auth_method' => env('SALESFORCE_AUTH_METHOD', 'client_credentials'),
         'client_id' => env('SALESFORCE_API_KEY'),
         'client_secret' => env('SALESFORCE_CONSUMER_SECRET'),

@@ -82,13 +82,26 @@ class ProjectForm
                                 Hidden::make('refresh_token')->required(),
                                 CheckboxList::make('selected_fields')
                                     ->label('Fields to replace')
-                                    ->options(fn (Get $get, Project $record): array => app(SalesforceProjectRefreshService::class)
-                                        ->fieldLabels($record, (string) $get('refresh_token')))
-                                    ->descriptions(fn (Get $get, Project $record): array => app(SalesforceProjectRefreshService::class)
-                                        ->fieldDescriptions($record, (string) $get('refresh_token')))
+                                    ->options(fn (Get $get, Project $record): array => array_diff_key(app(SalesforceProjectRefreshService::class)
+                                        ->fieldLabels($record, (string) $get('refresh_token')), array_flip(SalesforceProjectRefreshService::COVER_FIELDS)))
+                                    ->descriptions(fn (Get $get, Project $record): array => array_diff_key(app(SalesforceProjectRefreshService::class)
+                                        ->fieldDescriptions($record, (string) $get('refresh_token')), array_flip(SalesforceProjectRefreshService::COVER_FIELDS)))
                                     ->bulkToggleable()
                                     ->columns(['default' => 1, 'sm' => 2])
-                                    ->helperText('All available Salesforce fields are listed, including unchanged values. Only selected fields will be replaced.'),
+                                    ->helperText('Only selected fields will be replaced. Cover is selected separately below.'),
+                                ToggleButtons::make('refresh_cover')
+                                    ->label('Refresh cover values too?')
+                                    ->options(['yes' => 'Yes', 'no' => 'No'])
+                                    ->default('no')
+                                    ->required()
+                                    ->grouped()
+                                    ->helperText(fn (Get $get, Project $record): string => 'Choosing Yes applies the Salesforce cover values to existing lines in the current revision. '.collect(app(SalesforceProjectRefreshService::class)
+                                        ->fieldDescriptions($record, (string) $get('refresh_token')))
+                                        ->only(SalesforceProjectRefreshService::COVER_FIELDS)
+                                        ->map(fn (string $description, string $field): string => str($field)->replace('_', ' ')->title().': '.$description)
+                                        ->implode(' | '))
+                                    ->visible(fn (Get $get, Project $record): bool => count(array_intersect(array_keys(app(SalesforceProjectRefreshService::class)
+                                        ->fieldLabels($record, (string) $get('refresh_token'))), SalesforceProjectRefreshService::COVER_FIELDS)) > 0),
                             ])
                             ->fillForm(function (Action $action, Project $record): array {
                                 $result = app(SalesforceProjectRefreshService::class)->preview($record);
@@ -112,10 +125,20 @@ class ProjectForm
                                 abort_unless(auth()->user()?->can('projects.update-details'), 403);
                                 abort_if($record === null || ! $record->salesforce_project || blank($record->salesforce_id), 404);
 
+                                $refreshCover = ($data['refresh_cover'] ?? 'no') === 'yes';
+                                $selectedFields = array_values(array_diff($data['selected_fields'] ?? [], SalesforceProjectRefreshService::COVER_FIELDS));
+                                if ($refreshCover) {
+                                    $selectedFields = array_merge($selectedFields, array_values(array_intersect(
+                                        array_keys(app(SalesforceProjectRefreshService::class)->fieldLabels($record, (string) $data['refresh_token'])),
+                                        SalesforceProjectRefreshService::COVER_FIELDS,
+                                    )));
+                                }
+
                                 $result = app(SalesforceProjectRefreshService::class)->refresh(
                                     $record,
                                     (string) $data['refresh_token'],
-                                    $data['selected_fields'] ?? [],
+                                    $selectedFields,
+                                    $refreshCover,
                                 );
 
                                 if (! $result['success']) {

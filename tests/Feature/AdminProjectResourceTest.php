@@ -618,7 +618,7 @@ class AdminProjectResourceTest extends TestCase
         $service = app(SalesforceProjectRefreshService::class);
         $preview = $service->preview($project);
         $result = $preview['success']
-            ? $service->refresh($project, $preview['token'], array_values(array_diff(array_keys($preview['attributes']), ['value'])))
+            ? $service->refresh($project, $preview['token'], array_values(array_diff(array_keys($preview['attributes']), ['value'])), true)
             : $preview;
         $project->refresh();
 
@@ -2952,6 +2952,27 @@ class AdminProjectResourceTest extends TestCase
             $this->assertStringContainsString('<td class="col-ref">0</td>', $html);
             $this->assertStringContainsString('<td class="col-ref">A1</td>', $html);
             $this->assertStringContainsString('<td class="col-ref">&nbsp;</td>', $html);
+        }
+    }
+
+    public function test_no_offer_special_appears_on_quotes_and_schedules(): void
+    {
+        $project = Project::factory()->create();
+        $project->activeRevision->areas()->first()->lines()->create([
+            'code' => 'NO OFFER',
+            'ref' => 'A26',
+            'description' => 'No equivalent Tamlite offering available.',
+            'qty' => 0,
+            'unit_price' => 0,
+        ]);
+
+        foreach (['schedule', 'quote'] as $documentType) {
+            $html = app(ProjectSchedulePdfService::class)
+                ->builder($project, $project->activeRevision, $documentType)->getHtml();
+
+            $this->assertStringContainsString('NO OFFER', $html);
+            $this->assertStringContainsString('A26', $html);
+            $this->assertStringContainsString('No equivalent Tamlite offering available.', $html);
         }
     }
 

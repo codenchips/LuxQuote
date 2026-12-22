@@ -1,4 +1,6 @@
-<header class="fi-header sticky top-16 z-10 border-b border-gray-200 bg-white/95 py-4 backdrop-blur dark:border-white/10 dark:bg-gray-950/95">
+<header
+    class="fi-header sticky top-16 z-10 bg-white/95 py-4 backdrop-blur dark:bg-gray-950/95"
+>
     <div class="flex w-full items-center justify-between gap-4">
 
         {{-- Heading block (left side) --}}
@@ -39,4 +41,5 @@
 
         </div>
     </div>
+    <div aria-hidden="true" style="pointer-events: none; position: absolute; top: 100%; left: 0; width: 100%; height: 56px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.24) 55%, rgba(0, 0, 0, 0.12) 80%, transparent)"></div>
 </header>

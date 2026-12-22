@@ -17,6 +17,7 @@ use App\Models\ProjectLock;
 use App\Models\ProjectPresence;
 use App\Models\ProjectRevision;
 use App\Models\ProjectTender;
+use App\Services\ProjectCoverUpdater;
 use App\Services\SalesforcePushControl;
 use App\Services\SalesforceService;
 use Filament\Actions\Action;
@@ -331,7 +332,7 @@ class ViewProject extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            EditAction::make('editProject')
+            ProjectCoverUpdater::configureConfirmation(EditAction::make('editProject'))
                 ->record($this->record)
                 ->form(fn (Schema $schema): Schema => ProjectForm::configure($schema, $this->projectEditLocked()))
                 ->slideOver()
@@ -346,7 +347,7 @@ class ViewProject extends ViewRecord
                 ->visible(fn (): bool => $this->canEditProjectDetails())
                 ->modalSubmitAction(fn (Action $action): Action|false => ($this->isViewingRevisionValidated || $this->projectEditLocked()) ? false : $action)
                 ->modalCancelActionLabel(fn (): string => ($this->isViewingRevisionValidated || $this->projectEditLocked()) ? 'Close' : 'Cancel')
-                ->using(function (Project $record, array $data): void {
+                ->using(function (Project $record, array $data, array $arguments): void {
                     abort_if(ProjectForm::projectDetailsAreReadOnly($record), 403, 'Approved revisions are locked against editing.');
                     abort_if($this->projectEditLocked(), 403, 'This project is currently locked for editing.');
 
@@ -354,7 +355,7 @@ class ViewProject extends ViewRecord
                     $this->projectValueChangedDuringDetailsSave = array_key_exists('value', $data)
                         && $this->amountsDiffer($record->value, $data['value']);
 
-                    $record->update($data);
+                    app(ProjectCoverUpdater::class)->save($record, $data, (bool) ($arguments['cover_confirmed'] ?? false), (bool) ($arguments['include_cover_overrides'] ?? false));
                 })
                 ->after(fn () => $this->afterProjectDetailsSaved()),
 

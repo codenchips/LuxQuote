@@ -58,7 +58,7 @@ class ProjectOwnerNameResolver
                 return $this->store($project, (string) $knownName);
             }
 
-            $emailCacheKey = 'statistics.owner-email.'.md5(strtolower((string) $project->owner_email));
+            $emailCacheKey = 'statistics.owner-email.'.app(SalesforceEnvironment::class)->current().'.'.md5(strtolower((string) $project->owner_email));
             try {
                 $cachedOwner = Cache::get($emailCacheKey);
             } catch (Throwable $exception) {
@@ -80,7 +80,7 @@ class ProjectOwnerNameResolver
 
         try {
             $cached = Cache::remember(
-                'statistics.project-owner.'.md5((string) $project->salesforce_id),
+                'statistics.project-owner.'.app(SalesforceEnvironment::class)->current().'.'.md5((string) $project->salesforce_id),
                 now()->addHours(6),
                 fn (): array => ['name' => $this->salesforceName($project)],
             );

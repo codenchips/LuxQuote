@@ -48,7 +48,7 @@ class ProjectDesignCoverPdfService
         try {
             File::put($directory.'/cover.pdf', $this->content($project));
             File::put($directory.'/schedule.pdf', $scheduleContent);
-            $process = new Process(['qpdf', '--empty', '--pages', $directory.'/cover.pdf', '1-z', $directory.'/schedule.pdf', '1-z', '--', $directory.'/combined.pdf']);
+            $process = new Process([(string) config('document-packs.qpdf_binary', 'qpdf'), '--empty', '--pages', $directory.'/cover.pdf', '1-z', $directory.'/schedule.pdf', '1-z', '--', $directory.'/combined.pdf']);
             $process->setTimeout(120)->run();
 
             if (! in_array($process->getExitCode(), [0, 3], true) || ! File::exists($directory.'/combined.pdf')) {

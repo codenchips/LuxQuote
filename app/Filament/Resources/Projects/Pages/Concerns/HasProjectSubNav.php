@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Projects\Pages\Concerns;
 use App\Filament\Resources\Projects\Support\ProjectSubNavigation;
 use App\Models\ProjectRevision;
 use App\Models\User;
+use App\Services\SalesforceEnvironment;
 use App\Services\SalesforceService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Cache;
@@ -44,7 +45,7 @@ trait HasProjectSubNav
     {
         if (filled($this->record->salesforce_id)) {
             $owner = Cache::remember(
-                'project-owner-name.salesforce.'.md5((string) $this->record->salesforce_id),
+                'project-owner-name.salesforce.'.app(SalesforceEnvironment::class)->current().'.'.md5((string) $this->record->salesforce_id),
                 now()->addHours(6),
                 fn (): ?array => $this->salesforceOwnerForHeader(),
             );
