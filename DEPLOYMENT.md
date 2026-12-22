@@ -2,18 +2,68 @@
 
 ## Current Cloudways deployment
 
-Production now runs directly on Cloudways at `~/luxquote/public_html` as `master_sjekuxnfhx@159.65.95.195`, using `/usr/bin/php8.5`. The database is `bhgsbsqfmx`; never run a destructive database command without explicit authorization. The sections below describing cPanel and Docker are historical and do not apply to the current host.
+Production is hosted directly on Cloudways, not in Docker. The GitHub Actions release workflow builds the application and sends it to the live server over SSH.
 
-From a clean, synchronized `main` checkout, `./deploy-production` fast-forwards and pushes `production`. GitHub Actions builds the release and deploys over SSH. Add the deployment public key to the Cloudways SSH key manager and put its private key in the GitHub `production` environment secret `CLOUDWAYS_SSH_PRIVATE_KEY`. The SSH host key is pinned in `.github/cloudways_known_hosts`.
+- **Live site:** `https://quote.tamlite.co.uk`
+- **Application directory:** `~/luxquote/public_html`; the web root is its `public` directory.
+- **SSH account:** `master_sjekuxnfhx@159.65.95.195`
+- **PHP:** `/usr/bin/php8.5`
+- **Database:** `bhgsbsqfmx` (verify the effective configuration before a data-affecting command).
+- **GitHub workflow:** `.github/workflows/deploy-production.yml`
+- **Server deployment script:** `scripts/deploy-cloudways.sh`
+- **Release history and logs:** `https://github.com/codenchips/LuxQuote/actions/workflows/deploy-production.yml`
 
-The deploy checks managed source files against the live baseline, stops if files were changed directly or removed from the release, and stops for any pending database migration. Review and separately authorize any non-destructive forward migration before retrying the workflow. The release preserves `.env`, storage, uploads, existing database, and server-only files; it backs up overwritten files in `~/luxquote/private_html/github-deploy/backups`. It waits for the PDF worker to finish using its existing lock. Cloudways cron starts the worker again after deployment. If deployment fails after files change, maintenance mode remains enabled for investigation.
+The cPanel and Docker instructions in the historical section below do not apply to the current host.
+
+### Release a change
+
+1. Commit the intended changes on local `main`, push them to GitHub, and ensure the working tree has no uncommitted or untracked files. Make sure local `main` is synchronized with `origin/main`.
+2. From the project directory on your development machine, run:
+
+   ```bash
+   ./deploy-production
+   ```
+
+3. The helper fetches `main` and `production`, checks that `production` can be fast-forwarded, updates `VERSION` and `CHANGELOG.md`, commits and pushes the release on `main`, fast-forwards and pushes `production`, then returns to `main`. It does not deploy directly from the development machine. By default it increments the patch version. Set `VERSION_BUMP=minor`, `major`, `beta` or `none` before the command if a different version increment is needed; even `none` updates the changelog.
+4. Open the GitHub Actions link above and check the **Deploy Production** run for that commit. The helper finishing only means the run was triggered; a green **Deploy to Cloudways** job confirms the automation finished successfully.
+5. Check the live site and any functionality relevant to the release. For a PDF change, generate a fresh PDF; an old download will not change.
+
+The GitHub `production` environment contains the secret `CLOUDWAYS_SSH_PRIVATE_KEY`. Its corresponding public key must be authorized for server SSH access. The server host key is pinned in `.github/cloudways_known_hosts`. Cloudways **Deployment via Git** is a separate pull-based feature; do not start a deployment there for this workflow.
+
+### What the workflow does
+
+GitHub checks Composer metadata and platform requirements, audits Composer and production npm dependencies, builds assets, installs the PDF runtime and runs the cover regression tests against a disposable CI database. It then prepares the production dependencies and assembles a release with a checksum manifest. These are focused checks, not the full application test suite.
+
+On Cloudways, the script verifies the staged files, compares managed source files against the previous live baseline, checks for removed managed files, confirms the expected database and stops if migrations are pending. It then:
+
+1. Requests a graceful PDF queue restart. The current database cache stores this non-destructive restart signal in `bhgsbsqfmx`; an active job can finish before the worker exits. The script waits up to 960 seconds for the worker lock.
+2. Enables maintenance mode, copies the staged release with `rsync`, and backs up overwritten files under `~/luxquote/private_html/github-deploy/backups/`. It preserves `.env`, storage, uploads and server-only files, and does not automatically delete files that are absent from the release.
+3. Refreshes package discovery and clears configuration, route and compiled-view caches. It runs the production health check, including database connectivity, cache, storage, PDF rendering and merging the legal page.
+4. Records the release baseline and revision, then returns the application to service. Cloudways cron starts the PDF worker on its next scheduled run; check the worker process and logs after deployment.
+
+The file backup is **not a database backup** or an automatic rollback. The workflow does not run production migrations or restore a database.
+
+### If a deployment stops
+
+- **Security audit or tests fail:** inspect the failed GitHub Actions step and resolve it before retrying. The deployment job does not run if verification fails.
+- **SSH connection times out:** check Cloudways availability and SSH access, then use GitHub Actions **Re-run failed jobs**. A previous timeout was transient; it is not proof that every timeout is harmless.
+- **Live files differ or a managed file was removed:** compare the server with the recorded baseline and the release. Preserve intentional server changes and incorporate them into source control; do not blindly replace the baseline.
+- **Pending migrations:** the release stops before copying its files. Review each migration and its compatibility with the currently live code, arrange a database backup, and separately apply only the reviewed, non-destructive forward migration through the approved Cloudways procedure before retrying. The new migration file may first need to be placed on the server safely because the blocked release has not copied it. Never run `migrate:fresh`, `migrate:refresh`, `db:wipe`, or restore over an existing database without explicit authorization for that destructive operation. Before a data-affecting command, identify the exact database and whether the command is destructive.
+- **Failure after files change:** the script leaves maintenance mode enabled and identifies the file-backup directory in the job log. Investigate and restore service deliberately; do not assume the file backup includes the database or that an automatic rollback occurred.
+- **A rerun fails after the deploy job reported success:** first confirm the current revision and site health before doing anything else. The release may already be live.
+
+To inspect the recorded revision and worker without changing data:
+
+```bash
+ssh -o BatchMode=yes master_sjekuxnfhx@159.65.95.195 'cat ~/luxquote/private_html/github-deploy/current-revision; ps -eo user,pid,lstart,args | grep -E "[q]ueue:work|[c]loudways-queue-worker"; tail -n 12 ~/luxquote/public_html/storage/logs/cloudways-worker.log'
+```
 
 ## Historical cPanel / Docker deployment
 
 
 This app is deployed to a Linux VPS managed through cPanel / WHM.
 
-## Production Architecture
+### Production Architecture
 
 - Live domain: `https://quote.tamlite.co.uk`
 - Root app directory: `/home/tamliteco/luxquote.app/`
@@ -32,7 +82,7 @@ Production should keep proxy trust configured in `bootstrap/app.php`:
 $middleware->trustProxies(at: '*');
 ```
 
-## Command Rules
+### Command Rules
 
 Do not run bare PHP, Composer, Artisan, or npm commands directly on the host VPS. Run them through Docker Compose from:
 
@@ -49,7 +99,7 @@ docker compose exec laravel.test php artisan migrate --force
 
 Use `--force` for production migrations to bypass Laravel's interactive production prompt.
 
-## Database Safety Rule
+### Database Safety Rule
 
 Never run destructive database commands without explicit user approval.
 
@@ -72,7 +122,7 @@ docker compose exec laravel.test php artisan migrate --force
 
 Before any command that may affect data, confirm the exact database name and whether the command is destructive. If the command is destructive, stop unless the operator has explicitly requested that specific restore/reset action.
 
-## Environment Configuration
+### Environment Configuration
 
 Production should include:
 
@@ -112,7 +162,7 @@ docker compose port laravel.test 80
 
 The binding must be `127.0.0.1:8080` (or `[::1]:8080`), never `0.0.0.0:8080` or `[::]:8080`. Do not set `APP_BIND_ADDRESS` to a public interface. `bootstrap/app.php` trusts proxy headers because of the reverse-proxy architecture; that remains safe only while direct container access is blocked.
 
-## PDF Queue Worker
+### PDF Queue Worker
 
 Quote, Schedule, shared datasheet, and Document Pack generation requested through the application UI runs on the dedicated Compose `queue` service. The browser receives a persistent generation ID, polls its owner-scoped status, and downloads the prepared result when the worker finishes. Jobs receive three attempts with 15- and 60-second backoff; terminal failures show a safe message and a user-visible Retry action.
 
@@ -141,7 +191,7 @@ docker compose exec -T laravel.test php artisan queue:failed
 
 The existing hourly `app:prune-generated-pdfs` task removes expired transient generation records and prepared files. `queue:prune-failed --hours=168` runs daily. Resource files, saved Document Pack inputs, and template snapshots are not transient and are not touched.
 
-## Current Production Release Baseline
+### Current Production Release Baseline
 
 On 20 November 2026, the VPS was checked at version `0.2.24`, commit `cfd9d9a`, and the GitHub deployment had succeeded. All eight November migrations present in that release were recorded as applied. These are point-in-time observations: check the live version, workflow, backups and migration status again before a subsequent release.
 
@@ -154,7 +204,7 @@ For current feature and access details see [PROJECT_STATUS.md](PROJECT_STATUS.md
 
 The first Docker image build after an older build cache has expired can spend several minutes printing package installation output from `docker/8.5/Dockerfile`. That output is expected during `docker compose up -d --build` and is not, by itself, a runner loop. Do not start a second deployment while the first workflow is still running. The existing persistent `luxquote-production` runner does not need to be recreated when it remains online and its logs end with `Listening for Jobs`.
 
-## Historical Release Candidate — Admin Protection and Project Integration Controls (10 September 2026)
+### Historical Release Candidate — Admin Protection and Project Integration Controls (10 September 2026)
 
 The 10 September 2026 candidate after production `0.2.17` contains commits `7991982` and `e8303b9`. It adds protected Admin-group permissions and membership, a read-only Salesforce Project Details refresh, and the separately assignable `projects.delete-permanently` capability. Its reviewed local gate passes **419 tests / 2,517 assertions**, the production Vite build, strict Composer validation, production PHP platform checks, and Composer/npm audits with no reported vulnerabilities.
 
@@ -194,7 +244,7 @@ Then perform these browser checks:
 
 The Salesforce refresh performs read queries only. It does not call the Opportunity Amount update or any other Salesforce write endpoint, and failures return a notification without partially updating the local Project.
 
-## Pre-deployment Quality and Security Gate
+### Pre-deployment Quality and Security Gate
 
 The 7–8 September dependency-security and PDF-output refresh updates Filament `5.6.5 → 5.7.8`, Laravel `13.11.2 → 13.30.1`, Livewire `4.3.0 → 4.4.3`, Guzzle `7.10.3 → 7.15.5`, PSR-7 `2.10.1 → 2.13.1`, CommonMark `2.8.2 → 2.10.0`, and compatible transitive packages. With the response-header, deployment, external API, queued-PDF, Document Pack, validation, and revision-comparison hardening, the reviewed tree passes **405 tests / 2,397 assertions**, the production Vite build, and Composer validation/platform checks. Both `composer audit --locked` and `npm audit --omit=dev` report no vulnerabilities locally.
 
@@ -230,7 +280,7 @@ docker compose exec -T laravel.test php artisan app:production-health-check
 
 Then sign in normally, complete an MFA login/recovery-code smoke test with a disposable recovery code, and verify one representative Project, Statistics page, Visits Calendar view, Resource preview, Quote/Schedule PDF, and Document Pack preview. Do not paste production recovery codes or secrets into workflow logs.
 
-## Resources and Document Pack Templates Schema
+### Resources and Document Pack Templates Schema
 
 The Resources and reusable Document Pack template features add these forward-only migrations:
 
@@ -258,7 +308,7 @@ Do not create the tables manually and do not use a destructive reset. A normal p
 docker compose exec -T laravel.test php artisan migrate --force --no-interaction
 ```
 
-## Statistics Schema
+### Statistics Schema
 
 The management Statistics feature is deployed through these forward-only migrations:
 
@@ -300,7 +350,7 @@ docker compose exec -T laravel.test php artisan schedule:list
 
 Then sign in as an Admin or Manager, open **Admin → Statistics**, confirm the current-month charts load, change the date grouping, and verify owner names. Use a non-pricing test group with `statistics.view` to confirm commercial values remain hidden.
 
-## Salesforce Visits Calendar Release Checklist
+### Salesforce Visits Calendar Release Checklist
 
 The Visits interface reads and mutates Salesforce `Event` records owned by a public Salesforce `Calendar`. Before the first production deployment, confirm the production integration user can:
 
@@ -347,7 +397,7 @@ Complete one controlled browser smoke test with a disposable booking:
 
 If reads work but mutations fail, do not broaden LuxQuote permissions first. Check Salesforce Event object permissions, field-level access, public calendar sharing, and whether outbound Salesforce pushes are paused. The UI leaves failed actions open, shows a safe error, and does not write a completed calendar activity entry.
 
-## App Version Configuration
+### App Version Configuration
 
 The visible app version is read from the tracked `VERSION` file by default and shown in the expanded left sidebar. Leave `APP_VERSION` unset in production unless you deliberately need to pin or override the displayed version for an environment.
 
@@ -369,7 +419,7 @@ The helper also prepends a `CHANGELOG.md` entry for the version being deployed. 
 Release v<version>: <latest included commit subject>
 ```
 
-## Reboot Recovery
+### Reboot Recovery
 
 The production Docker services should survive VPS reboots. `compose.yaml` sets `restart: unless-stopped` for the app, MySQL, Redis, Meilisearch, and Mailpit services. The GitHub Actions runner container is also started with `--restart unless-stopped`.
 
@@ -394,7 +444,7 @@ docker logs --tail=80 luxquote-github-runner
 
 Healthy logs end with `Listening for Jobs`. Use `docker restart luxquote-github-runner` for a quick runner restart. Do not use Compose commands for that manually-created runner unless it has later been moved into `compose.yaml`.
 
-## Docker Firewall and Container DNS Recovery
+### Docker Firewall and Container DNS Recovery
 
 The production host uses a custom iptables script at `/root/apply_iptables_rules.sh`. Docker creates and manages its own filter/NAT chains for bridge networking, container DNS, outbound traffic, and published ports. The host firewall script must not flush, delete, replace, or restart those Docker-managed rules while Docker is running.
 
@@ -410,7 +460,7 @@ The live firewall script should:
 
 Do not allowlist fixed Salesforce edge IP addresses. Salesforce hostnames may resolve to changing edge addresses; working container DNS and outbound HTTPS are required instead.
 
-### Salesforce JWT requests timing out during DNS resolution
+#### Salesforce JWT requests timing out during DNS resolution
 
 If Salesforce project loading or `salesforce:interrogate` fails after a deploy, read the Laravel log before rotating keys:
 
@@ -472,7 +522,7 @@ docker compose exec -T -u sail laravel.test php artisan salesforce:interrogate -
 
 Only generate a new key/certificate pair when the original private key is permanently lost or the Salesforce Connected App certificate is deliberately being rotated. A Docker image rebuild, container recreation, DNS failure, or missing Docker firewall chain does not require a new certificate.
 
-### Salesforce object inspection commands
+#### Salesforce object inspection commands
 
 These commands are useful when checking live Salesforce field visibility with the app's configured Salesforce user. Run them on the VPS from:
 
@@ -546,7 +596,7 @@ Get an Account by Id from a Tender's `Account__c` value. Account IDs normally st
 docker compose exec -T laravel.test php artisan tinker --execute '$sf = app(\App\Services\SalesforceService::class); $m = new ReflectionMethod($sf, "authenticate"); $auth = $m->invoke($sf); $accountId = "001YOUR_ACCOUNT_ID_HERE"; $describe = \Illuminate\Support\Facades\Http::withToken($auth["token"])->acceptJson()->get($auth["instanceUrl"]."/services/data/v65.0/sobjects/Account/describe")->json(); $fields = collect($describe["fields"] ?? [])->pluck("name")->all(); $query = "SELECT ".implode(", ", $fields)." FROM Account WHERE Id = '\''".$accountId."'\'' LIMIT 1"; echo json_encode(\Illuminate\Support\Facades\Http::withToken($auth["token"])->acceptJson()->get($auth["instanceUrl"]."/services/data/v65.0/query/", ["q" => $query])->json(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES).PHP_EOL;'
 ```
 
-## Emergency Stack Recovery
+### Emergency Stack Recovery
 
 If production is returning HTTP 500 because the Docker stack or MySQL container is wedged, use the checked-in emergency recovery script from the production app directory:
 
@@ -575,7 +625,7 @@ bash luxquote_restore_to_last_deploy.sh
 
 Use the restore fallback only when container recreation is not enough and restoring to the latest deploy backup is acceptable. It overwrites database data with the selected backup.
 
-### Emergency Reset CGI
+#### Emergency Reset CGI
 
 A reference CGI wrapper is stored at:
 
@@ -612,7 +662,7 @@ Do not expose the CGI URL without the secret key. The script also enforces a fiv
 
 The query token should be a high-entropy value supplied as `LUXQUOTE_RESET_KEY` by server configuration, never committed to git or left as `CHANGE_ME_ON_THE_SERVER`. The additional static `dean` confirmation word is only an accidental-operation guard, not a second secure authentication factor. Because this endpoint can deliberately overwrite the production database, restrict it by source IP or authenticated VPN at Apache where practical, rate-limit failed access before CGI execution, log access, and rotate the query token if its URL is ever shared or exposed.
 
-## Automated Database Backups
+### Automated Database Backups
 
 The production backup job is checked in as `scripts/backup-production-database.sh`. It dumps the database configured by the Docker `mysql` service using `--single-transaction`, includes routines and triggers, compresses the stream, and verifies gzip integrity before publishing the archive in:
 
@@ -645,7 +695,7 @@ journalctl -t luxquote-db-backup --since today
 
 The backup command is read-only with respect to MySQL. A restore is destructive because it replaces current database state and must only be run after explicitly selecting and confirming the intended archive.
 
-## Generated PDF Storage Cleanup
+### Generated PDF Storage Cleanup
 
 Quote, Schedule, datasheet, and Document Pack generation uses private working and output directories. Successful requests normally remove or relocate their generated files, but interrupted requests can leave abandoned output behind. LuxQuote schedules `app:prune-generated-pdfs` for 23 minutes past every hour with overlap protection.
 
@@ -671,7 +721,7 @@ docker compose exec -T laravel.test php artisan app:prune-generated-pdfs
 
 The default retention periods can be overridden with `GENERATED_PDF_OUTPUT_RETENTION_HOURS`, `GENERATED_PDF_DOWNLOAD_RETENTION_MINUTES`, and `GENERATED_PDF_TEMP_RETENTION_HOURS` before rebuilding the configuration cache.
 
-## Docker Disk Cleanup
+### Docker Disk Cleanup
 
 Docker build cache and old images can consume significant disk space on the VPS. The deploy script prunes build cache older than 24 hours after successful deploys, and `scripts/production-docker-cleanup.sh` can be run manually or from cron for broader safe cleanup.
 
@@ -696,7 +746,7 @@ Suggested weekly cron entry:
 30 3 * * 0 cd /home/tamliteco/luxquote.app && bash scripts/production-docker-cleanup.sh >> /var/log/luxquote-docker-cleanup.log 2>&1
 ```
 
-## SFTP Fallback Deployment Checklist
+### SFTP Fallback Deployment Checklist
 
 Normal production deployment is GitHub Actions from the `production` branch. Use SFTP only as a fallback when GitHub deploys are unavailable. Before running migrations for a structural fallback release, take a database backup:
 
@@ -735,7 +785,7 @@ docker compose exec laravel.test php artisan migrate --force
 docker compose exec laravel.test php artisan optimize:clear
 ```
 
-## PDF Runtime
+### PDF Runtime
 
 PDF generation uses Spatie Laravel PDF / Browsershot, which requires Node.js, Puppeteer, and a headless Chrome binary inside the `laravel.test` container. `compose.yaml` sets `LARAVEL_PDF_TEMP_PATH=/var/www/html/storage/app/browsershot` and `PUPPETEER_CACHE_DIR=/home/sail/.cache/puppeteer`; the latter is backed by the `sail-puppeteer` named volume so the browser cache survives normal container recreation.
 
@@ -771,7 +821,7 @@ Error: Cannot find module 'puppeteer'
 
 That means the container cannot find the Node dependency required by Browsershot. Re-run the npm/Puppeteer commands above inside the `laravel.test` container. If the error is `Could not find Chrome` or `mkdir(): Invalid path`, verify `LARAVEL_PDF_TEMP_PATH`, `PUPPETEER_CACHE_DIR`, and rerun `app:diagnose-pdf-environment`.
 
-### PDF Incident Checklist
+#### PDF Incident Checklist
 
 Use this checklist before changing code when production PDF downloads return HTTP 500:
 
@@ -819,7 +869,7 @@ The legacy datasheet endpoint streams JSON progress chunks while it works. The a
 
 Browser-driven PDF opens/downloads use prepared authenticated URLs under `/pdf-downloads/{token}/{filename}` rather than blob URLs. Prepared files live in `storage/app/pdf-downloads`, are user-scoped, are reusable for 10 minutes, and are cleaned opportunistically after 30 minutes. They should not be treated as permanent generated-output storage.
 
-## Activity History Retention
+### Activity History Retention
 
 Global and project output History now retain only the most recent three months by default. Older rows are permanently deleted; there is no archive page or ongoing archive process. Adjust the window in production only when required:
 
@@ -847,7 +897,7 @@ On its first successful run after this release, the command safely moves any sti
 
 Quote status is stored independently on each project revision before pruning, so deleting old audit rows cannot downgrade a previously quoted project. This command does not restore, reset, truncate, or prune Docker volumes.
 
-## Production Monitoring
+### Production Monitoring
 
 Production should have two separate monitors:
 
@@ -894,7 +944,7 @@ Good external monitoring options:
 - **UptimeRobot**: simple external uptime monitoring and webhook/email alerting. Good for the public `https://quote.tamlite.co.uk` monitor; less focused than Healthchecks.io for cron health.
 - **Oh Dear**: Laravel-friendly hosted monitoring from the Spatie ecosystem, with uptime, SSL, broken-link, and cron heartbeat monitoring. Paid, but polished.
 
-### ntfy PDF Alerts
+#### ntfy PDF Alerts
 
 If phone push notifications are handled through ntfy, use the dedicated PDF health wrapper:
 
@@ -925,7 +975,7 @@ Suggested cron entry:
 
 Run this hourly. It is intentionally heavier than a simple HTTP check because it launches headless Chrome and validates/merges PDFs with `qpdf`. Keep a separate external uptime monitor for `https://quote.tamlite.co.uk` every 1-5 minutes.
 
-### ntfy Login Alerts
+#### ntfy Login Alerts
 
 Use the login health wrapper to check the public login page through DNS, SSL, Apache, the reverse proxy, and Laravel:
 
@@ -960,7 +1010,7 @@ Suggested cron entry:
 This is intentionally lightweight and can run every 10 minutes. It sends no notification on success.
 To reduce false positives from brief proxy/network blips, the script now fails only after `LOGIN_HEALTH_RETRIES` attempts, defaulting to 3 attempts with `LOGIN_HEALTH_RETRY_DELAY_SECONDS=20` between attempts.
 
-### ntfy Disk, Docker, Database, Salesforce, and Runner Alerts
+#### ntfy Disk, Docker, Database, Salesforce, and Runner Alerts
 
 These focused wrappers are also available:
 
@@ -996,13 +1046,13 @@ laravel.test queue mysql redis meilisearch
 
 Override with `EXPECTED_SERVICES` if production service names change. The Docker check retries before alerting to avoid false positives during deploys or brief container recreates; defaults are `DOCKER_HEALTH_RETRIES=3` and `DOCKER_HEALTH_RETRY_DELAY_SECONDS=20`. The Salesforce check is read-only and does not push PDFs or update Opportunity Amounts.
 
-## Database Restore Workflow
+### Database Restore Workflow
 
 Restoring over an existing database is destructive and requires explicit approval for the exact target database. Never use `db:wipe` or a reset as part of a normal deployment. Confirm the Docker MySQL database name and selected backup, preserve a fresh independent backup, and follow the recovery procedure and safeguards for the selected restore method in the Emergency Reset CGI section above. Do not assume a hard-coded database name or password.
 
 The administrator-only Tools import described below is a separate, deliberate replacement of the configured MySQL database using a trusted complete `.sql` dump. It checks the current table set and creates a pre-import backup; it does not restore uploaded files. Before attempting production recovery, assess the restore point and any data created after it, and arrange a controlled restore test. A gzip integrity check alone does not verify SQL completeness or recoverability.
 
-## Deployment Method
+### Deployment Method
 
 Code can be deployed automatically from GitHub by pushing the `production` branch. The workflow in `.github/workflows/deploy-production.yml` runs on the `luxquote-production` self-hosted GitHub Actions runner on the VPS and executes `scripts/deploy-production.sh` against the production checkout.
 
@@ -1046,7 +1096,7 @@ An administrator can schedule a notice in Administration → Tools. The return t
 
 Tools can export the configured MySQL database and import a trusted complete `.sql` dump of up to 90 MB after explicit confirmation of the database name. Import requires the database queue and the same set of tables as the current database. It refuses to proceed if another request, queued job, scheduled task, backup or deploy holds its guard lock. It enables Laravel maintenance mode, saves a private pre-import SQL dump under `storage/app/private/database-exports`, and checks for pending migrations after restore. If SQL execution begins and any subsequent step fails, Laravel remains in maintenance mode and the pre-import backup is retained for an operator to inspect. No automatic database restore is attempted. Uploaded files are not included in either database dump. PHP uploads must permit the selected file size. Only use trusted SQL dumps: they can contain database commands, and the configured database account's MySQL privileges remain relevant.
 
-### Production Rollback
+#### Production Rollback
 
 Use `scripts/rollback-production.sh` from the production checkout when a deploy needs to be undone quickly. The default path is code-only and does not touch the database:
 
@@ -1083,7 +1133,7 @@ bash scripts/rollback-production.sh --manifest backups/deploy-manifest-pending.e
 
 After a successful rollback the script writes `backups/rollback-latest.env` plus a timestamped `backups/rollback-YYYYMMDD-HHMMSS.env` record.
 
-### One-Time Server Setup
+#### One-Time Server Setup
 
 Production must be a git checkout of `git@github.com:codenchips/LuxQuote.git`. Keep `.env`, `storage/`, and `backups/` out of git. The server also needs SSH access to read the GitHub repo, usually via a read-only deploy key.
 
@@ -1125,7 +1175,7 @@ Healthy runner logs include `Listening for Jobs`. The health check verifies the 
 
 Do not run the official GitHub runner directly on the CentOS 7 host; the host `libstdc++` is too old for the current runner binary.
 
-### Runner Incident Checklist
+#### Runner Incident Checklist
 
 If GitHub Actions shows `Waiting for a runner to pick up this job...`, check the runner container first:
 
@@ -1168,7 +1218,7 @@ cd /home/tamliteco/luxquote.app
 APP_DIR=/home/tamliteco/luxquote.app DEPLOY_BRANCH=production PUBLIC_URL=https://quote.tamlite.co.uk bash scripts/deploy-production.sh
 ```
 
-### GitHub Secrets
+#### GitHub Secrets
 
 Configure these repository or environment secrets in GitHub:
 
