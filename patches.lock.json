@@ -1,0 +1,17 @@
+{
+    "_hash": "0479173719161a226f6cbda941fca940e906b8c3c572820d81684a16036bf037",
+    "patches": {
+        "filament/actions": [
+            {
+                "package": "filament/actions",
+                "description": "Support OpenSpout 5 XLSX row styles",
+                "url": "resources/patches/filament-openspout-5.patch",
+                "sha256": "adb7cb43145b907d2b98b465886bf41029d96a02793717db50ebe65cec3fc9a6",
+                "depth": 1,
+                "extra": {
+                    "provenance": "root"
+                }
+            }
+        ]
+    }
+}

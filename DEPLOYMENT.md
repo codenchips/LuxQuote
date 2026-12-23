@@ -28,6 +28,8 @@ The cPanel and Docker instructions in the historical section below do not apply 
 4. Open the GitHub Actions link above and check the **Deploy Production** run for that commit. The helper finishing only means the run was triggered; a green **Deploy to Cloudways** job confirms the automation finished successfully.
 5. Check the live site and any functionality relevant to the release. For a PDF change, generate a fresh PDF; an old download will not change.
 
+The current release pins OpenSpout 5.16.2 under a Composer compatibility alias because Filament 5 still requires OpenSpout 4, which is affected by GHSA-84qc-g7hh-cwgg. `resources/patches/filament-openspout-5.patch` adapts Filament’s XLSX row creation for OpenSpout 5; `patches.lock.json` pins its checksum. Release verification checks spreadsheet generation and runs the Composer security audit. Remove the alias and compatibility patch when a supported Filament release accepts a fixed OpenSpout version.
+
 The GitHub `production` environment contains the secret `CLOUDWAYS_SSH_PRIVATE_KEY`. Its corresponding public key must be authorized for server SSH access. The server host key is pinned in `.github/cloudways_known_hosts`. Cloudways **Deployment via Git** is a separate pull-based feature; do not start a deployment there for this workflow.
 
 ### What the workflow does

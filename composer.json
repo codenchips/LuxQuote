@@ -6,10 +6,12 @@
     "keywords": ["laravel", "framework"],
     "license": "MIT",
     "require": {
-        "php": "^8.3",
+        "php": "^8.4",
+        "cweagans/composer-patches": "^2.0",
         "filament/filament": "^5.6",
         "laravel/framework": "^13.8",
         "laravel/tinker": "^3.0",
+        "openspout/openspout": "5.16.2 as 4.99.0",
         "saade/filament-fullcalendar": "^4.0@beta",
         "spatie/browsershot": "^5.4",
         "spatie/laravel-pdf": "^2.11"
@@ -76,6 +78,11 @@
         ]
     },
     "extra": {
+        "patches": {
+            "filament/actions": {
+                "Support OpenSpout 5 XLSX row styles": "resources/patches/filament-openspout-5.patch"
+            }
+        },
         "laravel": {
             "dont-discover": []
         }
@@ -86,7 +93,8 @@
         "sort-packages": true,
         "allow-plugins": {
             "pestphp/pest-plugin": true,
-            "php-http/discovery": true
+            "php-http/discovery": true,
+            "cweagans/composer-patches": true
         }
     },
     "minimum-stability": "stable",

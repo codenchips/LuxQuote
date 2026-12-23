@@ -1,0 +1,10 @@
+diff --git a/src/Exports/Exporter.php b/src/Exports/Exporter.php
+--- a/src/Exports/Exporter.php
++++ b/src/Exports/Exporter.php
+@@ -275,3 +275,5 @@
+     {
+-        return Row::fromValues($values, $style);
++        return $style === null
++            ? Row::fromValues($values)
++            : Row::fromValuesWithStyle($values, $style);
+     }
