@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.29 - 2026-12-23
+
+Version: `0.2.28` -> `0.2.29`
+
+Changes included:
+
+- `74d96fb` Keep deployed files readable while protecting database backups
+
 ## 0.2.28 - 2026-12-23
 
 Version: `0.2.27` -> `0.2.28`
