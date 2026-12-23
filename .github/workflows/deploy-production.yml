@@ -110,11 +110,13 @@ jobs:
           test -x "$chrome_path"
           echo "PUPPETEER_EXECUTABLE_PATH=$chrome_path" >> "$GITHUB_ENV"
 
-      - name: Run cover regression tests
+      - name: Run release safety and regression tests
         run: |
           echo 'Database testing: applying forward migrations to the disposable CI database; this is non-destructive.'
           php artisan migrate --force --no-interaction
           php -r 'require "vendor/autoload.php"; \Illuminate\Foundation\Testing\RefreshDatabaseState::$migrated = true; exit((new \PHPUnit\TextUI\Application)->run(["phpunit", "--configuration", "phpunit.xml", "tests/Feature/ProjectCoverUpdateTest.php"]));'
+          php -r 'require "vendor/autoload.php"; \Illuminate\Foundation\Testing\RefreshDatabaseState::$migrated = true; exit((new \PHPUnit\TextUI\Application)->run(["phpunit", "--configuration", "phpunit.xml", "tests/Feature/BusinessUnitAccessTest.php"]));'
+          php artisan test --compact tests/Feature/CloudwaysDeploymentSafetyTest.php
 
       - name: Prepare production dependencies
         run: |
