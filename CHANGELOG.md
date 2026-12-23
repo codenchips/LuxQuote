@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.28 - 2026-12-23
+
+Version: `0.2.27` -> `0.2.28`
+
+Changes included:
+
+- `a676b67` Update OpenSpout and preserve Filament spreadsheet exports
+
 ## 0.2.27 - 2026-12-23
 
 Version: `0.2.26` -> `0.2.27`
