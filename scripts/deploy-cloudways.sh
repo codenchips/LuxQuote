@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-umask 077
+umask 022
 
 app="$HOME/luxquote/public_html"
 state="$HOME/luxquote/private_html/github-deploy"
@@ -109,7 +109,7 @@ foreach ($pending as $migration) {
 echo app(App\Services\DatabaseBackup::class)->createDump();
 ' "$pending")"
 [ -s "$dump_path" ] || { echo 'Database dump is missing or empty.' >&2; exit 1; }
-gzip -c -- "$dump_path" > "$backup/database.sql.gz.tmp"
+(umask 077; gzip -c -- "$dump_path" > "$backup/database.sql.gz.tmp")
 gzip -t "$backup/database.sql.gz.tmp" || { echo 'Database backup failed integrity verification.' >&2; exit 1; }
 mv -- "$backup/database.sql.gz.tmp" "$backup/database.sql.gz"
 rm -f -- "$dump_path"

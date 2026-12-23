@@ -50,7 +50,7 @@ else
     if [ "${2:-}" = migrate ] && [ "$FAKE_MIGRATION_FAIL" = 1 ]; then exit 1; fi
 fi
 SH);
-        file_put_contents($this->directory.'/bin/rsync', "#!/usr/bin/env bash\necho rsync >> \"\$FAKE_LOG\"\n");
+        file_put_contents($this->directory.'/bin/rsync', "#!/usr/bin/env bash\necho rsync >> \"\$FAKE_LOG\"\nprintf code > \"\$FAKE_APP/newfile\"\n");
         chmod($this->directory.'/bin/php', 0700);
         chmod($this->directory.'/bin/rsync', 0700);
     }
@@ -72,6 +72,8 @@ SH);
         $backups = glob($this->directory.'/state/backups/*/database.sql.gz');
         $this->assertCount(1, $backups);
         $this->assertSame('test database dump', gzdecode(file_get_contents($backups[0])));
+        $this->assertSame(0600, fileperms($backups[0]) & 0777);
+        $this->assertNotSame(0, fileperms($this->directory.'/app/newfile') & 0040);
     }
 
     public function test_deployment_stops_before_copying_files_when_backup_fails(): void
@@ -118,6 +120,7 @@ SH);
             'FAKE_DUMP_FAIL' => $dumpFails ? '1' : '0',
             'FAKE_MIGRATION_FAIL' => $migrationFails ? '1' : '0',
             'FAKE_DUMP' => $this->directory.'/dump.sql',
+            'FAKE_APP' => $this->directory.'/app',
             'FAKE_LOG' => $this->directory.'/commands.log',
         ]);
         $process->run();
