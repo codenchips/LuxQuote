@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.27 - 2026-12-23
+
+Version: `0.2.26` -> `0.2.27`
+
+Changes included:
+
+- `416ab44` deployment ok
+- `d2c4cd2` Business Unit
+- `8e18d84` deployment update
+
 ## 0.2.26 - 2026-12-22
 
 Version: `0.2.26`
