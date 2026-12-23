@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BusinessUnit;
 use App\Models\Project;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -925,6 +926,12 @@ class SalesforceService
             return null;
         }
 
+        $businessUnitResult = $this->soqlQuery($auth, "SELECT Id, Business_Unit__c FROM Opportunity WHERE Id = '{$escaped}' LIMIT 1", false);
+        $businessUnit = $businessUnitResult['records'][0]['Business_Unit__c'] ?? null;
+        if (is_string($businessUnit) && BusinessUnit::tryFrom($businessUnit) !== null) {
+            $record['Business_Unit__c'] = $businessUnit;
+        }
+
         $record = array_replace_recursive($record, $this->getOpportunityRelationshipFieldsByIdUsingAuth($auth, $id) ?? []);
         $branch = $this->getOpportunityBranchByIdUsingAuth($auth, $id);
 
@@ -1172,6 +1179,47 @@ class SalesforceService
         }
 
         return $fallback.'.';
+    }
+
+    /**
+     * @param  array<int, string>  $opportunityIds
+     * @return array<string, array{id: string, won: bool, closed: bool, stage: string}>|null
+     */
+    public function getOpportunityStatuses(array $opportunityIds): ?array
+    {
+        $ids = array_values(array_unique($opportunityIds));
+        if ($ids === [] || count($ids) > 100) {
+            return $ids === [] ? [] : null;
+        }
+
+        foreach ($ids as $id) {
+            if (! is_string($id) || ! preg_match('/^006[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/', $id)) {
+                return null;
+            }
+        }
+
+        $auth = $this->authenticate();
+        if ($auth === null) {
+            return null;
+        }
+
+        $quotedIds = implode(',', array_map(fn (string $id): string => "'{$id}'", $ids));
+        $result = $this->soqlQuery($auth, "SELECT Id, IsWon, IsClosed, StageName FROM Opportunity WHERE Id IN ({$quotedIds})");
+        if (! is_array($result) || ($result['done'] ?? false) !== true || ! is_array($result['records'] ?? null)) {
+            return null;
+        }
+
+        $statuses = [];
+        foreach ($result['records'] as $record) {
+            if (! is_array($record) || ! in_array($record['Id'] ?? null, $ids, true)
+                || ! is_bool($record['IsWon'] ?? null) || ! is_bool($record['IsClosed'] ?? null)
+                || ! is_string($record['StageName'] ?? null)) {
+                return null;
+            }
+            $statuses[$record['Id']] = ['id' => $record['Id'], 'won' => $record['IsWon'], 'closed' => $record['IsClosed'], 'stage' => $record['StageName']];
+        }
+
+        return $statuses;
     }
 
     private function openOpportunityWhereClause(?string $extraCondition = null): string

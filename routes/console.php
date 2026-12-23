@@ -40,3 +40,7 @@ $guardDatabaseImport(Schedule::command('app:prune-activity-logs')
 $guardDatabaseImport(Schedule::command('app:sync-reporting-events')
     ->dailyAt('01:31')
     ->withoutOverlapping(30));
+
+$guardDatabaseImport(Schedule::command('app:sync-salesforce-project-statuses')
+    ->hourlyAt(17)
+    ->withoutOverlapping(120));

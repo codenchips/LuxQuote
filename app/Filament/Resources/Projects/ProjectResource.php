@@ -34,6 +34,8 @@ class ProjectResource extends Resource
         $query = parent::getEloquentQuery();
         $user = auth()->user();
 
+        $query->whereIn('business_unit', $user->business_units ?? []);
+
         if ($user->isAdministrator()) {
             return $query;
         }

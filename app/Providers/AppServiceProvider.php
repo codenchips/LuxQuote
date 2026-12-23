@@ -21,6 +21,9 @@ use App\Services\SalesforceEnvironment;
 use App\Services\SalesforceService;
 use App\Services\ScheduledMaintenance;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse as LoginResponseContract;
+use Filament\Notifications\Livewire\Notifications;
+use Filament\Support\Enums\Alignment;
+use Filament\Support\Enums\VerticalAlignment;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -54,6 +57,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Notifications::alignment(Alignment::Center);
+        Notifications::verticalAlignment(VerticalAlignment::Start);
 
         $jobLocks = [];
         Event::listen(JobProcessing::class, function (JobProcessing $event) use (&$jobLocks): void {

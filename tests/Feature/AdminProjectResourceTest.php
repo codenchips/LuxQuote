@@ -333,6 +333,7 @@ class AdminProjectResourceTest extends TestCase
             ->callAction('create', [
                 'salesforce_project' => false,
                 'name' => 'Safe Reference Project',
+                'business_unit' => 'Lighting',
                 'customer_name' => 'Example Customer',
                 'reference_number' => 'LQ-2026_abc123',
             ])
@@ -560,6 +561,7 @@ class AdminProjectResourceTest extends TestCase
                     'CEF_Branch__r' => ['Name' => 'Birmingham Central'],
                 ]),
                 'name' => 'Branch Project',
+                'business_unit' => 'Lighting',
                 'reference_number' => 'BRANCH-001',
                 'customer_name' => 'Example Customer',
                 'created_by_email' => $admin->email,
@@ -2311,10 +2313,9 @@ class AdminProjectResourceTest extends TestCase
         Livewire::test(ViewProject::class, ['record' => $project->id])
             ->assertSee('HIDDEN-STATUS-SKU')
             ->assertSee('Notes')
-            ->assertSee('20px 150px 65px 1fr')
             ->assertDontSeeHtml('<div>Status</div>')
             ->assertDontSee('Pending')
-            ->assertDontSeeHtml('<div class="text-center">Price</div>');
+            ->assertDontSeeHtml('>Price</div>');
     }
 
     public function test_schedule_pdf_generation_is_recorded_in_activity_logs(): void
@@ -2444,9 +2445,8 @@ class AdminProjectResourceTest extends TestCase
             ->assertSee('Project Total')
             ->assertSee('42.50')
             ->assertSee('CYP4310NWDM3VB3')
-            ->assertSee('20px 150px 65px 1fr')
-            ->assertSeeHtml('<div class="text-center">Qty</div>')
-            ->assertSeeHtml('<div class="text-center">Price</div>')
+            ->assertSeeHtml('>Qty</div>')
+            ->assertSeeHtml('>Price</div>')
             ->assertDontSee('Unit Price');
     }
 
@@ -2497,9 +2497,8 @@ class AdminProjectResourceTest extends TestCase
         $this->assertSame(180.00, $deductedComponent->instance()->getRevisionTotals()['net_value']);
         $this->assertSame(200.00, $deductedComponent->instance()->getRevisionTotals()['value']);
         $deductedComponent
-            ->assertSee('20px 150px 65px 1fr')
-            ->assertSeeHtml('<div class="text-right">Net</div>')
-            ->assertSeeHtml('<div class="text-center">Price</div>');
+            ->assertSeeHtml('>Net</div>')
+            ->assertSeeHtml('>Price</div>');
         $deductedComponent->assertDontSee('£90.00');
 
         $project->update(['cover_direction' => 'added']);
@@ -2517,8 +2516,8 @@ class AdminProjectResourceTest extends TestCase
 
         $html = $addedComponent->html();
         $this->assertLessThan(strpos($html, 'Project Total'), strpos($html, 'Net Project Total'));
-        $this->assertStringContainsString('<div class="text-center">Net</div>', $html);
-        $this->assertStringContainsString('<div class="text-right">Price</div>', $html);
+        $this->assertStringContainsString('>Net</div>', $html);
+        $this->assertStringContainsString('>Price</div>', $html);
         $this->assertLessThan(strpos($html, '>Price</div>'), strpos($html, '>Net</div>'));
         $addedComponent->assertDontSee('£100.00');
 

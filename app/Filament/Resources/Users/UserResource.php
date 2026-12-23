@@ -36,12 +36,14 @@ class UserResource extends Resource
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->can('users.create') ?? false;
+        return (auth()->user()?->can('users.view') ?? false)
+            && (auth()->user()?->can('users.create') ?? false);
     }
 
     public static function canEdit(Model $record): bool
     {
-        return auth()->user()?->can('users.update') ?? false;
+        return (auth()->user()?->can('users.view') ?? false)
+            && (auth()->user()?->can('users.update') ?? false);
     }
 
     public static function canDelete(Model $record): bool

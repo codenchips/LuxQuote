@@ -64,6 +64,7 @@ class Dashboard extends BaseDashboard
         return Project::query()
             ->with('activeRevision')
             ->where('user_id', $user->id)
+            ->whereIn('business_unit', $user->business_units ?? [])
             ->where('status', '!=', ProjectStatus::Archived->value)
             ->latest()
             ->limit(5)
@@ -179,6 +180,7 @@ class Dashboard extends BaseDashboard
             'email' => $user->email,
             'avatarUrl' => Filament::getUserAvatarUrl($user),
             'projectCount' => Project::query()
+                ->whereIn('business_unit', $user->business_units ?? [])
                 ->where('user_id', $user->id)
                 ->where('status', '!=', ProjectStatus::Archived->value)
                 ->count(),
@@ -310,10 +312,6 @@ class Dashboard extends BaseDashboard
 
     private function canSeeProject(Project $project, User $user): bool
     {
-        if ($user->isAdministrator()) {
-            return true;
-        }
-
         return $project->isVisibleTo($user);
     }
 

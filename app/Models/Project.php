@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ProjectRevisionStatus;
 use App\Enums\ProjectStatus;
 use App\Enums\ProjectVisibility;
+use App\Services\SalesforceEnvironment;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -45,8 +46,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'general_notes',
     'last_edited_at',
     'last_edited_by',
+    'business_unit',
     'salesforce_project',
     'salesforce_id',
+    'salesforce_status',
 ])]
 class Project extends Model
 {
@@ -105,6 +108,7 @@ class Project extends Model
             'cover_2' => 'decimal:2',
             'cover_3' => 'decimal:2',
             'salesforce_project' => 'boolean',
+            'salesforce_status' => 'array',
         ];
     }
 
@@ -215,8 +219,24 @@ class Project extends Model
         };
     }
 
+    /** @return array<string, mixed>|null */
+    public function currentSalesforceStatus(): ?array
+    {
+        if (! $this->salesforce_project || blank($this->salesforce_id)) {
+            return null;
+        }
+
+        $status = $this->salesforce_status[app(SalesforceEnvironment::class)->current()] ?? null;
+
+        return is_array($status) && ($status['id'] ?? null) === $this->salesforce_id ? $status : null;
+    }
+
     public function isVisibleTo(User $user): bool
     {
+        if (! in_array($this->business_unit, $user->business_units ?? [], true)) {
+            return false;
+        }
+
         if ($user->isAdministrator()) {
             return true;
         }

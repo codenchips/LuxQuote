@@ -122,6 +122,7 @@ class AdminUserResourceTest extends TestCase
             ->fillForm([
                 'name' => 'Jane Smith',
                 'email' => 'jane@example.com',
+                'business_units' => ['Lighting'],
                 'password' => 'secret123',
                 'password_confirmation' => 'secret123',
             ])
@@ -217,6 +218,7 @@ class AdminUserResourceTest extends TestCase
         $this->actingAs($admin);
 
         Livewire::test(EditUser::class, ['record' => $user->id])
+            ->assertFormSet(['password' => null, 'password_confirmation' => null])
             ->fillForm(['name' => 'Updated Name'])
             ->call('save')
             ->assertHasNoFormErrors();

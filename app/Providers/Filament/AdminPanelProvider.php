@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\AvatarProviders\SkyBlueUiAvatarsProvider;
 use App\Filament\Pages\Auth\EditProfile;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Resources\Projects\Pages\ListProjects;
 use App\Filament\Support\SectionNavigation;
 use App\Http\Middleware\EnforceScheduledMaintenance;
 use App\Http\Middleware\LockDatabaseDuringImport;
@@ -20,6 +21,7 @@ use Filament\PanelProvider;
 use Filament\Support\Assets\Css;
 use Filament\Support\Assets\Js;
 use Filament\Support\Enums\Width;
+use Filament\Tables\View\TablesRenderHook;
 use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -67,6 +69,11 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_FOOTER,
                 fn (): string => view('filament.partials.sidebar-app-version')->render(),
+            )
+            ->renderHook(
+                TablesRenderHook::SELECTION_INDICATOR_ACTIONS_BEFORE,
+                fn (): string => view('filament.projects.bulk-action-selector')->render(),
+                scopes: ListProjects::class,
             )
             ->assets([
                 Css::make('app-styles', Vite::asset('resources/css/app.css')),

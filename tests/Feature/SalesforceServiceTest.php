@@ -1099,6 +1099,10 @@ class SalesforceServiceTest extends TestCase
             if (str_contains($request->url(), '/services/data/v65.0/query/')) {
                 $soql = (string) ($request->data()['q'] ?? '');
 
+                if (str_contains($soql, 'Business_Unit__c')) {
+                    return Http::response([['message' => 'No such field', 'errorCode' => 'INVALID_FIELD']], 400);
+                }
+
                 if (str_contains($soql, 'Owner.Email')) {
                     return Http::response([[
                         'message' => 'No such column Owner.Email on entity Opportunity.',
@@ -1140,7 +1144,26 @@ class SalesforceServiceTest extends TestCase
             'OwnerId' => '005000000000001AAA',
         ], $opportunity);
         $this->assertSame(1, $this->recordedRequestCount('/services/oauth2/token'));
-        $this->assertSame(3, $this->recordedRequestCount('/services/data/v65.0/query/'));
+        $this->assertSame(4, $this->recordedRequestCount('/services/data/v65.0/query/'));
+    }
+
+    public function test_opportunity_detail_fetch_includes_recognised_business_unit(): void
+    {
+        Http::fake(function (Request $request) {
+            if (str_contains($request->url(), '/services/oauth2/token')) {
+                return Http::response(['access_token' => 'test-token', 'instance_url' => 'https://example.my.salesforce.com', 'expires_in' => 3600]);
+            }
+
+            $soql = (string) ($request->data()['q'] ?? '');
+            if (str_contains($soql, 'Business_Unit__c')) {
+                return Http::response(['records' => [['Id' => '006000000000001AAA', 'Business_Unit__c' => 'Olson']]]);
+            }
+
+            return Http::response(['records' => [['Id' => '006000000000001AAA', 'Name' => 'Example']]]);
+        });
+
+        $opportunity = app(SalesforceService::class)->getOpportunityById('006000000000001AAA');
+        $this->assertSame('Olson', $opportunity['Business_Unit__c']);
     }
 
     public function test_opportunity_detail_fetch_continues_when_branch_field_is_unavailable(): void

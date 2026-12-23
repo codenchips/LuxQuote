@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Projects\Schemas;
 
+use App\Enums\BusinessUnit;
 use App\Enums\ProjectRevisionStatus;
 use App\Enums\ProjectVisibility;
 use App\Filament\Resources\Projects\ProjectResource;
@@ -419,6 +420,13 @@ class ProjectForm
                     ->readOnly(fn (?Project $record): bool => ! (auth()->user()?->can('projects.update-date') ?? false)
                         || self::projectDetailsAreReadOnly($record, $forceReadOnly)),
 
+                Select::make('business_unit')
+                    ->label('Business Unit')
+                    ->options(fn (): array => array_intersect_key(BusinessUnit::options(), array_flip(auth()->user()?->business_units ?? [])))
+                    ->required(fn (?Project $record): bool => $record === null)
+                    ->disabled(fn (?Project $record): bool => $record !== null)
+                    ->dehydrated(fn (?Project $record): bool => $record === null),
+
                 Hidden::make('visibility')
                     ->default(ProjectVisibility::Open->value),
 
@@ -439,8 +447,7 @@ class ProjectForm
                     ->searchable()
                     ->dehydrated(false)
                     ->required()
-                    ->disabled(fn (?Project $record): bool => self::projectDetailsAreReadOnly($record, $forceReadOnly))
-                    ->columnSpanFull(),
+                    ->disabled(fn (?Project $record): bool => self::projectDetailsAreReadOnly($record, $forceReadOnly)),
 
                 ToggleButtons::make('currency')
                     ->label('Currency')
@@ -916,6 +923,7 @@ class ProjectForm
         $set('salesforce_reference_id', $record['Id'] ?? null);
         $set('salesforce_pending_data', json_encode($record));
         $set('branch_name', data_get($record, 'CEF_Branch__r.Name'));
+        $set('business_unit', $record['Business_Unit__c'] ?? null);
     }
 
     private static function clearSalesforceSelection(Set $set): void

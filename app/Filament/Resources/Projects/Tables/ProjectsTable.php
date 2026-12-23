@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\Projects\Tables;
 
+use App\Enums\BusinessUnit;
 use App\Enums\ProjectStatus;
 use App\Enums\ProjectVisibility;
+use App\Filament\Resources\Projects\Pages\ListProjects;
 use App\Filament\Resources\Projects\ProjectResource;
 use App\Filament\Resources\Projects\Schemas\ProjectForm;
 use App\Models\PermissionGroup;
@@ -11,30 +13,88 @@ use App\Models\Project;
 use App\Models\ProjectArea;
 use App\Models\ProjectRevision;
 use App\Models\Team;
+use App\Models\User;
 use App\Services\ArchivedProjectDeletionService;
 use App\Services\ProjectCoverUpdater;
+use App\Services\ProjectOwnershipService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\RecordActionsPosition;
+use Filament\Tables\Enums\RecordCheckboxPosition;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class ProjectsTable
 {
     public static function configure(Table $table): Table
     {
         return $table
+            ->selectable(fn (): bool => auth()->user()?->can('projects.update-details') ?? false)
+            ->selectCurrentPageOnly()
+            ->recordCheckboxPosition(RecordCheckboxPosition::AfterCells)
+            ->recordActionsPosition(RecordActionsPosition::AfterColumns)
+            ->toolbarActions([
+                BulkAction::make('applyProjectBulkAction')
+                    ->label('Apply')
+                    ->extraAttributes(['class' => 'project-bulk-apply-toolbar'])
+                    ->visible(fn (ListProjects $livewire): bool => filled($livewire->bulkProjectAction)
+                        && (auth()->user()?->can('projects.update-details') ?? false))
+                    ->modalHidden(fn (ListProjects $livewire): bool => $livewire->bulkProjectAction === 'archive')
+                    ->modalHeading(fn (ListProjects $livewire): string => match ($livewire->bulkProjectAction) {
+                        'owner' => 'Change owner',
+                        'status' => 'Change status',
+                        'visibility' => 'Change visibility',
+                        default => 'Bulk action',
+                    })
+                    ->schema(fn (ListProjects $livewire): array => self::bulkActionSchema($livewire->bulkProjectAction))
+                    ->action(function (BulkAction $action, Collection $records, array $data, ListProjects $livewire): void {
+                        $operation = $livewire->bulkProjectAction;
+
+                        try {
+                            self::applyBulkAction($records, $operation, $data);
+                        } catch (AuthorizationException $exception) {
+                            self::showBulkActionProblem($action, $livewire, $operation, 'Some selected projects belong to someone else. Only the current owner can reassign a project. No projects were changed.');
+                        } catch (ValidationException $exception) {
+                            if ($operation !== 'owner' || ! array_key_exists('new_owner_ids', $exception->errors())) {
+                                throw $exception;
+                            }
+
+                            self::showBulkActionProblem($action, $livewire, $operation, 'Choose a different owner. No projects were changed.');
+                        } catch (ModelNotFoundException $exception) {
+                            self::showBulkActionProblem($action, $livewire, $operation, 'A selected project is no longer available. Refresh the list and try again. No projects were changed.');
+                        } catch (HttpExceptionInterface $exception) {
+                            if ($exception->getStatusCode() !== 403) {
+                                throw $exception;
+                            }
+
+                            self::showBulkActionProblem($action, $livewire, $operation, 'Some selected projects cannot be changed because they are archived, locked or you no longer have permission. No projects were changed.');
+                        }
+
+                        $livewire->deselectAllTableRecords();
+                    }),
+            ])
             ->columns([
                 IconColumn::make('salesforce_project')
                     ->label('')
                     ->icon(fn (bool $state): string => $state ? 'heroicon-o-cloud' : 'heroicon-o-folder')
-                    ->color(fn (bool $state): string => $state ? 'info' : 'gray')
-                    ->tooltip(fn (bool $state): string => $state ? 'Salesforce project' : 'Standard project')
+                    ->color(fn (bool $state, Project $record): string => ! $state ? 'gray' : (($record->currentSalesforceStatus()['won'] ?? false) ? 'success' : 'info'))
+                    ->tooltip(fn (bool $state, Project $record): string => ! $state ? 'Standard project' : self::salesforceStatusTooltip($record))
                     ->width('2rem'),
 
                 TextColumn::make('reference_number')
@@ -126,6 +186,11 @@ class ProjectsTable
                     ->extraCellAttributes(['style' => 'white-space: nowrap;'])
                     ->extraHeaderAttributes(['style' => 'white-space: nowrap;']),
 
+                TextColumn::make('business_unit')
+                    ->label('Business Unit')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+
                 TextColumn::make('last_edited_at')
                     ->label('Last Edited')
                     ->since()
@@ -188,6 +253,11 @@ class ProjectsTable
 
                         return $query->whereIn('status', $statuses);
                     }),
+
+                SelectFilter::make('business_unit')
+                    ->label('Business Unit')
+                    ->options(fn (): array => array_intersect_key(BusinessUnit::options(), array_flip(auth()->user()?->business_units ?? [])))
+                    ->multiple(),
 
                 SelectFilter::make('team')
                     ->label('Team')
@@ -281,7 +351,7 @@ class ProjectsTable
                         $attributes = $record->only([
                             'user_id', 'name', 'customer_name', 'contractor', 'site_location',
                             'owner_email', 'created_by_email', 'department', 'date', 'revision',
-                            'visibility', 'team_id', 'status', 'branch_name', 'cover_percentage',
+                            'visibility', 'team_id', 'status', 'branch_name', 'business_unit', 'cover_percentage',
                             'cover_1', 'cover_2', 'cover_3', 'value',
                             'quote_notes', 'internal_notes', 'general_notes',
                         ]);
@@ -390,5 +460,106 @@ class ProjectsTable
             ->modifyQueryUsing(fn (Builder $query) => $query
                 ->with(['activeViewers', 'lastEditor', 'team', 'user.permissionGroup'])
             );
+    }
+
+    private static function salesforceStatusTooltip(Project $project): string
+    {
+        $status = $project->currentSalesforceStatus();
+        if ($status === null) {
+            return 'Salesforce project · Status not yet checked';
+        }
+
+        $label = ($status['won'] ?? false) ? 'Won' : (($status['closed'] ?? false) ? 'Closed' : 'Open');
+        $stage = auth()->user()?->can('salesforce.view') ? ($status['stage'] ?? '') : '';
+        $checkedAt = $status['checked_at'] ?? null;
+
+        return 'Salesforce project · '.$label.($stage ? ' · '.$stage : '').($checkedAt ? ' · Checked '.Carbon::parse($checkedAt)->diffForHumans() : '');
+    }
+
+    private static function showBulkActionProblem(BulkAction $action, ListProjects $livewire, string $operation, string $message): never
+    {
+        $field = match ($operation) {
+            'owner' => 'owner_id',
+            'status' => 'status',
+            'visibility' => 'visibility',
+            default => null,
+        };
+
+        if ($field !== null) {
+            $actionIndex = count($livewire->mountedActions) - 1;
+            $livewire->addError("mountedActions.{$actionIndex}.data.{$field}", $message);
+            $action->halt();
+        }
+
+        Notification::make()->warning()->title('Projects could not be updated')->body($message)->send();
+        $action->halt();
+    }
+
+    /** @return array<int, Select> */
+    public static function bulkActionSchema(string $action): array
+    {
+        return match ($action) {
+            'owner' => [Select::make('owner_id')->label('New owner')->options(ProjectForm::reassignmentUserOptions())->searchable()->required()],
+            'status' => [Select::make('status')->label('Status')->options(self::bulkStatusOptions())->required()],
+            'visibility' => [Select::make('visibility')->label('Visibility')->options(self::bulkVisibilityOptions())->required()],
+            default => [],
+        };
+    }
+
+    /** @return array<string, string> */
+    public static function bulkStatusOptions(): array
+    {
+        $options = [ProjectStatus::Draft->value => 'Draft', ProjectStatus::InProgress->value => 'In Progress'];
+        if (auth()->user()?->can('projects.mark-design-complete')) {
+            $options[ProjectStatus::DesignComplete->value] = 'Design Complete';
+        }
+
+        return $options;
+    }
+
+    /** @return array<string, string> */
+    public static function bulkVisibilityOptions(): array
+    {
+        $options = [ProjectVisibility::Open->value => 'Open', ProjectVisibility::Private->value => 'Private'];
+        foreach (auth()->user()?->teams()->orderBy('name')->pluck('name', 'teams.id') ?? [] as $id => $name) {
+            $options['team:'.$id] = 'Team: '.$name;
+        }
+
+        return $options;
+    }
+
+    /** @param array<string, mixed> $data */
+    public static function applyBulkAction(Collection $records, string $action, array $data): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor?->can('projects.update-details'), 403);
+        abort_unless(in_array($action, ['archive', 'owner', 'status', 'visibility'], true) && $records->isNotEmpty(), 403);
+
+        if ($action === 'status' && ! array_key_exists((string) ($data['status'] ?? ''), self::bulkStatusOptions())) {
+            throw ValidationException::withMessages(['status' => 'Select an available status.']);
+        }
+        if ($action === 'visibility' && ! array_key_exists((string) ($data['visibility'] ?? ''), self::bulkVisibilityOptions())) {
+            throw ValidationException::withMessages(['visibility' => 'Select an available visibility.']);
+        }
+        if ($action === 'owner' && (! isset($data['owner_id']) || ! User::query()->whereKey($data['owner_id'])->exists())) {
+            throw ValidationException::withMessages(['owner_id' => 'Select an available owner.']);
+        }
+
+        DB::transaction(function () use ($records, $action, $data, $actor): void {
+            foreach ($records as $record) {
+                $project = ProjectResource::getEloquentQuery()->lockForUpdate()->findOrFail($record->getKey());
+                if ($action !== 'archive') {
+                    abort_if($project->status === ProjectStatus::Archived || ProjectForm::projectDetailsAreReadOnly($project), 403, 'Archived projects and approved revisions cannot be edited.');
+                }
+                match ($action) {
+                    'archive' => $project->update(['status' => ProjectStatus::Archived]),
+                    'owner' => app(ProjectOwnershipService::class)->reassign($project, $actor, (int) $data['owner_id']),
+                    'status' => $project->update(['status' => $data['status']]),
+                    'visibility' => $project->update(str_starts_with($data['visibility'], 'team:')
+                        ? ['visibility' => ProjectVisibility::Team, 'team_id' => (int) substr($data['visibility'], 5)]
+                        : ['visibility' => $data['visibility'], 'team_id' => null]),
+                };
+            }
+        });
     }
 }

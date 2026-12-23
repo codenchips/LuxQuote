@@ -27,6 +27,10 @@
     --color-primary-950: var(--primary-950);
 }
 
+.fi-no.fi-align-center.fi-vertical-align-start .fi-no-notification.fi-transition-leave-end {
+    translate: 0 -3rem;
+}
+
 /* Filament focuses this programmatic skip-link target after some modal renders. */
 #fi-main-content:focus {
     outline: none;

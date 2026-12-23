@@ -50,7 +50,7 @@ class PdfGenerationController extends Controller
     {
         abort_unless($generation->user_id === $request->user()->id, 403);
         abort_unless(
-            $request->user()->isAdministrator() || $generation->project->isVisibleTo($request->user()),
+            $generation->project->isVisibleTo($request->user()),
             403,
         );
     }

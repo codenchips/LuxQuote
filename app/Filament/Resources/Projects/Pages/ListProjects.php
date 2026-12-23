@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Projects\Pages;
 
+use App\Enums\BusinessUnit;
 use App\Filament\Resources\Projects\ProjectResource;
 use App\Filament\Resources\Projects\Schemas\ProjectForm;
 use App\Models\Project;
@@ -16,11 +17,15 @@ class ListProjects extends ListRecords
 {
     protected static string $resource = ProjectResource::class;
 
-    public function mountInteractsWithTable(): void
-    {
-        parent::mountInteractsWithTable();
+    public string $bulkProjectAction = '';
 
-        $this->applyDefaultTeamFilter();
+    public function bootedInteractsWithTable(): void
+    {
+        parent::bootedInteractsWithTable();
+
+        if ($this->shouldMountInteractsWithTable) {
+            $this->applyDefaultTeamFilter();
+        }
     }
 
     protected function getHeaderActions(): array
@@ -64,9 +69,17 @@ class ListProjects extends ListRecords
                         if ($opportunity === null) {
                             throw ValidationException::withMessages(['salesforce_id' => 'The Salesforce project could not be verified. Select the project again.']);
                         }
+                        if (BusinessUnit::tryFrom((string) ($opportunity['Business_Unit__c'] ?? '')) !== null) {
+                            $data['business_unit'] = $opportunity['Business_Unit__c'];
+                        }
                         if (filled($opportunity['AccountId'] ?? null)) {
                             $customerCoverDefaults = SalesforceCustomerDefault::coverValues($opportunity['AccountId']);
                         }
+                    }
+
+                    if (BusinessUnit::tryFrom((string) ($data['business_unit'] ?? '')) === null
+                        || ! in_array($data['business_unit'], auth()->user()?->business_units ?? [], true)) {
+                        throw ValidationException::withMessages(['business_unit' => 'Choose a business unit assigned to you.']);
                     }
 
                     $data = ProjectForm::normaliseVisibilityData($data);

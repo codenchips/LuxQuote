@@ -33,6 +33,7 @@ class ProjectFactory extends Factory
             'date' => $this->faker->date(),
             'revision' => 1,
             'visibility' => ProjectVisibility::Open->value,
+            'business_unit' => 'Lighting',
             'status' => ProjectStatus::Draft->value,
             'branch_name' => null,
             'cover_percentage' => null,

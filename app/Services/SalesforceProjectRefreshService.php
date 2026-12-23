@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BusinessUnit;
 use App\Enums\ProjectRevisionStatus;
 use App\Models\Project;
 use Illuminate\Support\Arr;
@@ -182,6 +183,11 @@ class SalesforceProjectRefreshService
     {
         $attributes = [];
 
+        $businessUnit = $opportunity['Business_Unit__c'] ?? null;
+        if (is_string($businessUnit) && BusinessUnit::tryFrom($businessUnit) !== null) {
+            $attributes['business_unit'] = $businessUnit;
+        }
+
         if (filled($opportunity['Name'] ?? null)) {
             $attributes['name'] = $this->projectNameFormatter->fromSalesforce((string) $opportunity['Name']);
         }
@@ -240,6 +246,7 @@ class SalesforceProjectRefreshService
         $preview = $this->storedPreview($project, $token);
 
         return Arr::only([
+            'business_unit' => 'Business Unit',
             'name' => 'Project Name',
             'reference_number' => 'Reference Number',
             'customer_name' => 'Customer Name',
@@ -280,7 +287,7 @@ class SalesforceProjectRefreshService
 
     private function authorizeRefresh(Project $project): void
     {
-        abort_unless(auth()->user()?->can('projects.update-details'), 403);
+        abort_unless(auth()->user()?->can('projects.update-details') && $project->isVisibleTo(auth()->user()), 403);
         abort_if($project->activeRevision?->status === ProjectRevisionStatus::Approved, 403, 'Approved revisions are locked against editing.');
     }
 

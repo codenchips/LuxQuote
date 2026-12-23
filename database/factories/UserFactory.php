@@ -33,6 +33,7 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
             'role' => UserRole::Users->value,
+            'business_units' => ['Lighting'],
             'permission_group_id' => PermissionGroup::where('slug', 'user')->value('id'),
         ];
     }

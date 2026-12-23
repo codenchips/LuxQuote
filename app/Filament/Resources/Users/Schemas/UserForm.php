@@ -2,14 +2,17 @@
 
 namespace App\Filament\Resources\Users\Schemas;
 
+use App\Enums\BusinessUnit;
 use App\Models\PermissionGroup;
 use App\Models\User;
 use App\Services\AdminGroupGuard;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Rule;
 
 class UserForm
 {
@@ -29,6 +32,14 @@ class UserForm
                             ->unique(ignoreRecord: true)
                             ->required()
                             ->maxLength(255),
+                        CheckboxList::make('business_units')
+                            ->label('Business Units')
+                            ->options(BusinessUnit::options())
+                            ->columns(3)
+                            ->required()
+                            ->minItems(1)
+                            ->rules(['array'])
+                            ->nestedRecursiveRules([Rule::in(array_keys(BusinessUnit::options()))]),
                         Select::make('permission_group_id')
                             ->label('Group')
                             ->relationship(
@@ -50,6 +61,8 @@ class UserForm
                     ->schema([
                         TextInput::make('password')
                             ->password()
+                            ->autocomplete('new-password')
+                            ->formatStateUsing(fn (): null => null)
                             ->confirmed()
                             ->dehydrated(fn (?string $state): bool => filled($state))
                             ->required(fn (string $context): bool => $context === 'create')
@@ -57,6 +70,8 @@ class UserForm
                         TextInput::make('password_confirmation')
                             ->label('Confirm password')
                             ->password()
+                            ->autocomplete('new-password')
+                            ->formatStateUsing(fn (): null => null)
                             ->dehydrated(false)
                             ->required(fn (string $context): bool => $context === 'create'),
                     ]),

@@ -38,13 +38,20 @@ class EditProfile extends BaseEditProfile
                     ->schema([
                         Html::make(fn (): string => self::teamsHtml()),
                     ])
-                    ->columnSpan(1),
+                    ->columnSpan(1)
+                    ->extraAttributes(['style' => 'display: grid; height: 100%']),
+                Section::make('Business Units')
+                    ->description('Your business units determine which projects you can access.')
+                    ->schema([Html::make(fn (): string => self::businessUnitsHtml())])
+                    ->columnSpan(1)
+                    ->extraAttributes(['style' => 'display: grid; height: 100%']),
                 Section::make('User Group')
                     ->description('Your group controls which app permissions are available to you.')
                     ->schema([
                         Html::make(fn (): string => self::permissionGroupHtml()),
                     ])
-                    ->columnSpan(1),
+                    ->columnSpan(1)
+                    ->extraAttributes(['style' => 'display: grid; height: 100%']),
                 Section::make('Password')
                     ->description('Leave blank to keep your current password.')
                     ->schema([
@@ -53,7 +60,7 @@ class EditProfile extends BaseEditProfile
                     ])
                     ->columnSpanFull(),
             ])
-            ->columns(2);
+            ->columns(['default' => 1, 'lg' => 3]);
     }
 
     private static function teamsHtml(): string
@@ -75,6 +82,18 @@ class EditProfile extends BaseEditProfile
             .'<div class="flex flex-wrap gap-2">'.$items.'</div>'
             .'<p class="mt-2 text-sm text-gray-500 opacity-0 dark:text-gray-400" aria-hidden="true">Spacer line.</p>'
             .'</div>';
+    }
+
+    private static function businessUnitsHtml(): string
+    {
+        $units = auth()->user()?->business_units ?? [];
+        if ($units === []) {
+            return '<p class="text-sm text-gray-500 dark:text-gray-400">No business units assigned.</p>';
+        }
+
+        return '<div class="flex flex-wrap gap-2">'.collect($units)
+            ->map(fn (string $unit): string => '<span class="inline-flex rounded-md border border-info-500/40 bg-info-500/10 px-2 py-1 text-sm font-medium text-info-300">'.e($unit).'</span>')
+            ->implode('').'</div>';
     }
 
     private static function permissionGroupHtml(): string

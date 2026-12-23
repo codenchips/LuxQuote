@@ -424,10 +424,6 @@ class DocumentPackController extends Controller
     {
         $user = $request->user();
 
-        if ($user->isAdministrator()) {
-            return;
-        }
-
         abort_if(! $project->isVisibleTo($user), 403);
     }
 

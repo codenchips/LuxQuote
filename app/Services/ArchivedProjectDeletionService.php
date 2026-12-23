@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\ProjectStatus;
-use App\Enums\ProjectVisibility;
 use App\Models\ActivityLog;
 use App\Models\DocumentPack;
 use App\Models\PdfGeneration;
@@ -20,11 +19,7 @@ class ArchivedProjectDeletionService
 
         $downloads = DB::transaction(function () use ($project, $actor): array {
             $lockedProject = Project::query()->lockForUpdate()->findOrFail($project->id);
-            abort_unless($actor->isAdministrator()
-                || $lockedProject->visibility === ProjectVisibility::Open
-                || (int) $lockedProject->user_id === (int) $actor->id
-                || ($lockedProject->visibility === ProjectVisibility::Team
-                    && $lockedProject->team?->users()->whereKey($actor->id)->exists()), 403);
+            abort_unless($lockedProject->isVisibleTo($actor), 403);
             abort_unless($lockedProject->status === ProjectStatus::Archived, 409, 'Only archived projects can be deleted with this action.');
 
             $downloads = PdfGeneration::query()->where('project_id', $lockedProject->id)

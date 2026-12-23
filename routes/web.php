@@ -104,6 +104,8 @@ Route::middleware('auth')->group(function (): void {
         ->name('projects.document-packs.standard-legal-page.file');
 
     Route::post('/projects/{project}/lock/release', function (Project $project): void {
+        abort_unless($project->isVisibleTo(auth()->user()), 403);
+
         ProjectLock::query()
             ->where('project_id', $project->id)
             ->where('user_id', auth()->id())

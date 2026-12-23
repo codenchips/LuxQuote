@@ -612,10 +612,6 @@ class ProjectPdfController extends Controller
     {
         $user = $request->user();
 
-        if ($user->isAdministrator()) {
-            return;
-        }
-
         if (! $project->isVisibleTo($user)) {
             abort(403);
         }
